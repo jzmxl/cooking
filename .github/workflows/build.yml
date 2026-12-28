@@ -1,0 +1,61 @@
+name: Build
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: build, cancel-in-progress: true }
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd Engine && swift test 2>&1 | tail -15; exit ${PIPESTATUS[0]}
+  app:
+    needs: engine
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project
+        run: |
+          xcodebuild -version
+          which xcodegen || brew install --quiet xcodegen
+          mkdir -p out && cd App && xcodegen --quiet
+      - name: Build the .ipa
+        run: |
+          set -o pipefail
+          cd App && xcodebuild -project Cookalong.xcodeproj -scheme Cookalong -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath dev CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ../out/device.log | grep -E "error:|warning: .*(deprecated|unused)|BUILD" | sort -u | head -60
+          cd .. && mkdir -p out/Payload && cp -R App/dev/Build/Products/Release-iphoneos/Cookalong.app out/Payload/
+          cd out && zip -qry Cookalong.ipa Payload && unzip -tq Cookalong.ipa && rm -rf Payload
+      - name: Read two made-up videos with the real readers
+        continue-on-error: true
+        run: |
+          cd App && xcodebuild -project Cookalong.xcodeproj -scheme ReadVideo -configuration Release -destination 'platform=macOS' -derivedDataPath mac CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES build 2>&1 | grep -E "error:|BUILD" | sort -u
+          T=$PWD/mac/Build/Products/Release/ReadVideo; cd ..
+          which ffmpeg || brew install --quiet ffmpeg
+          say -v Daniel -r 185 -f Tools/spoken.txt -o out/voice.aiff || say -f Tools/spoken.txt -o out/voice.aiff
+          ffmpeg -y -loglevel error -f lavfi -i color=c=0x335544:s=720x1280:r=24 -i out/voice.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac out/spoken.mp4
+          perl -e 'alarm 240; exec @ARGV' "$T" out/spoken.mp4 2>&1 | tee out/read-spoken.txt
+          perl -e 'alarm 240; exec @ARGV' "$T" Tools/samples/text-only.mp4 2>&1 | tee out/read-text.txt
+      - name: Pictures from a simulated iPhone
+        run: |
+          set -o pipefail
+          cd App && xcodebuild -project Cookalong.xcodeproj -scheme Cookalong -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u; cd ..
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for v in json.load(sys.stdin)['devices'].values() for x in v if 'Pro Max' in x['name']];print(d[-1]['udid'])")
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b > /dev/null
+          xcrun simctl install "$ID" App/sim/Build/Products/Debug-iphonesimulator/Cookalong.app
+          for s in empty home add reading recipe recipe2 ready cook needs timer fix edit; do
+            xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo $s > /dev/null; sleep 5
+            xcrun simctl io "$ID" screenshot "out/$s.png" 2> /dev/null
+          done
+          xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo import "$PWD/Tools/samples/text-only.mp4" > /dev/null; sleep 60
+          xcrun simctl io "$ID" screenshot out/import.png 2> /dev/null
+          cd out && for f in *.png; do sips -Z 1100 "$f" > /dev/null; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: build, path: "out/*.*", retention-days: 5 }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v1.0-${{ github.run_number }}" out/Cookalong.ipa --target "$GITHUB_SHA" --title "Cookalong 1.0 (${{ github.run_number }})" --notes "Unsigned .ipa. Sign it with your own certificate to install it. Needs iOS 26 or later."

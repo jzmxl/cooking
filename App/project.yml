@@ -1,0 +1,49 @@
+name: Cookalong
+options:
+  bundleIdPrefix: uk.co.jzmxl
+  deploymentTarget: { iOS: "26.0", macOS: "26.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+packages:
+  RecipeEngine: { path: ../Engine }
+targets:
+  Cookalong:
+    type: application
+    platform: iOS
+    sources: [Sources, Resources]
+    dependencies: [{ package: RecipeEngine }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.cookalong
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Cookalong
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: Night }
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSSpeechRecognitionUsageDescription: Cookalong listens to the cooking video you pick and writes down the recipe. This happens on your iPhone.
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Video
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.movie, public.mpeg-4, com.apple.quicktime-movie]
+  ReadVideo:
+    type: tool
+    platform: macOS
+    sources: [Sources/VideoReader.swift, ../Tools/ReadVideo]
+    dependencies: [{ package: RecipeEngine }]
+    settings:
+      base: { PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.readvideo, CREATE_INFOPLIST_SECTION_IN_BINARY: "YES", GENERATE_INFOPLIST_FILE: "YES", INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Test }
