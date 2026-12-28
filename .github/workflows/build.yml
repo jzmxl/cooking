@@ -12,7 +12,7 @@ jobs:
       - run: cd Engine && swift test 2>&1 | tail -15; exit ${PIPESTATUS[0]}
   app:
     needs: engine
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
