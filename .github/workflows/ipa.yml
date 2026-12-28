@@ -1,0 +1,40 @@
+# Mac minutes are expensive, so this runs only when app.json changes (raise the version there) or by hand.
+name: Build IPA
+on:
+  workflow_dispatch:
+  push:
+    paths: [app.json, .github/workflows/ipa.yml, scripts/simulator-check.sh]
+permissions: { contents: read }
+concurrency: { group: ipa, cancel-in-progress: true }
+env:
+  EXPO_NO_TELEMETRY: 1
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+      - name: Check on a simulator
+        run: bash scripts/simulator-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: simulator-check, path: build/check, if-no-files-found: ignore }
+      - name: Build for iPhone, unsigned
+        env: { EXPO_PUBLIC_SELF_TEST: '0' }
+        run: |
+          set -o pipefail
+          rm -rf "$TMPDIR"/metro-*
+          xcodebuild -workspace ios/RecipeBook.xcworkspace -scheme RecipeBook -configuration Release \
+            -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO -quiet
+          mkdir -p build/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/RecipeBook.app build/Payload/
+          test -s build/Payload/RecipeBook.app/main.jsbundle
+          (cd build && zip -qry RecipeBook.ipa Payload)
+          ls -lh build/RecipeBook.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: RecipeBook-ipa, path: build/RecipeBook.ipa, if-no-files-found: error }

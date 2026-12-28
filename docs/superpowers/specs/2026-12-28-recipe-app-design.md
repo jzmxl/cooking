@@ -1,6 +1,6 @@
 # Recipe app: design
 
-Status: awaiting approval
+Status: approved 2026-12-28
 
 ## Intent
 A personal iPhone recipe book. Work out a recipe with Claude inside the app,
@@ -50,7 +50,7 @@ images, an App Store release, Android.
    the macOS builder, making each check slow.
 3. **Wrapped web page:** quickest, but less app-like and clumsier with photos.
 
-The owner has not objected to 1; approving this document picks it.
+The owner picked 1.
 
 ## Builder's calls
 - TypeScript; recipes in SQLite, photos as files in the app's documents
