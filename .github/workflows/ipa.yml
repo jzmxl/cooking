@@ -1,9 +1,9 @@
-# Mac minutes are expensive, so this runs only when app.json changes (raise the version there) or by hand.
+# Mac minutes are expensive, so this runs only when app.json (raise the version there) or the dependencies change, or by hand.
 name: Build IPA
 on:
   workflow_dispatch:
   push:
-    paths: [app.json, .github/workflows/ipa.yml, scripts/simulator-check.sh]
+    paths: [app.json, package-lock.json, .github/workflows/ipa.yml, scripts/simulator-check.sh]
 permissions: { contents: read }
 concurrency: { group: ipa, cancel-in-progress: true }
 env:
