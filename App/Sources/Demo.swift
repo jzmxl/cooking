@@ -41,6 +41,7 @@ struct DemoScreen: View {
         case "showme": if let u = file { CookView(recipe: store.all[0].recipe, page: 4, video: u) }
         case "clip": if let u = file { ClipView(clip: Clip(url: u, title: "Step 2", text: "Fry for 5 minutes", range: 8...11)) }
         case "import": ImportCheck()
+        case "link": AddView(link: ProcessInfo.processInfo.arguments.last.flatMap { TikTok.link(in: $0) }) { _ in }
         case "backup": Text(Self.checkBackup(store)).font(.title3).padding()
         default: HomeView()
         }

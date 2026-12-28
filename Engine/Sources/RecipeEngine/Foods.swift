@@ -133,6 +133,8 @@ enum Foods {
         if related(s, l) || related(l, s) { return true }
         let sw = s.split(separator: " ").map(String.init), lw = l.split(separator: " ").map(String.init)
         guard lw.count > sw.count else { return false }
+        // The caption says "tamarind", the video says "tamarind sauce".
+        if ["tamarind", "hoisin", "teriyaki", "sriracha", "bbq", "gochujang"].contains(s), [s + " sauce", s + " paste"].contains(l) { return true }
         if lw.starts(with: sw), lw.dropFirst(sw.count).allSatisfy(cuts.contains) { return true }
         // "cream" is the "double cream" already listed; "pepper" and "sauce" are too loose for that.
         if lw.suffix(sw.count) == sw[...], !["pepper", "sauce", "stock", "powder", "paste", "butter", "milk", "onion powder", "bean", "seasoning", "potato", "vinegar", "water", "ice", "salt", "cream cheese"].contains(s) {

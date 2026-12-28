@@ -79,6 +79,31 @@ final class EngineTests: XCTestCase {
         let d = unseen("desi"); XCTAssertEqual(d.title, "Chicken karahi"); XCTAssertEqual(amount(d, "chicken"), "1 kg"); XCTAssertEqual(amount(d, "tomato"), "6"); has(d, "½ cup of oil"); has(d, "emove the skins")
         let c = unseen("airfryer"); XCTAssertEqual(amount(c, "mayonnaise"), "4 tbsp"); has(c, "Air fry at 200°C for 20 minutes, shaking halfway"); XCTAssertFalse(c.ingredients.contains { $0.name == "chips" })
     }
+    /// A real video. The phone hears it a little differently each time.
+    func testChatIsNotCooking() {
+        let intro = "This is Ramadan recipes where I'll be cooking 30 recipes for 30 days of fasting, and today we're making hot honey chicken bites. "
+        let outro = " Now let's make our glaze by heating up even parts of honey, tamarind sauce and chilli sauce, and I added extra chilli flakes for heat. Toss the crispy fried chicken in the glaze, then add chopped parsley and serve with chips or on top of rice. You can cook this in just 20 minutes, it makes such a good starter. It's simple, delicious, moreish. The whole family will love it."
+        for middle in ["Start by season your chicken with lots of spices, then coat it in flour. Fry these for 6 to 8 minutes until they are golden brown and crispy.",
+                       "Start by seasoning your chicken with lots of spices then coating it in flour. Fire these for six to eight minutes until they are golden, brown and crispy.",
+                       "Start by seasoning your chicken with lots of spices, then coat it in flour. Fried these for 6 to 8 minutes until they are golden. Brown and crispy."] {
+            for loose in [false, true] {
+                var s = intro + middle + outro
+                if loose { s = s.replacingOccurrences(of: "[.,]", with: "", options: .regularExpression).lowercased() }
+                let r = RecipeEngine.read(VideoNotes(speech: say(s), caption: "2 tbsp honey\n2 tbsp tamarind\n2 tbsp chilli sauce"))
+                let steps = r.steps.map(\.text)
+                XCTAssertEqual(r.title, "Hot honey chicken bites"); XCTAssertEqual(r.minutes, 20)
+                XCTAssertEqual(steps.count, 7, "\(steps)")
+                XCTAssertTrue(steps.first?.hasPrefix("Season your chicken") ?? false, "\(steps)")
+                XCTAssertTrue(steps.contains { $0.hasPrefix("Fry these for 6 to 8 minutes until they are golden brown") }, "\(steps)")
+                XCTAssertFalse(steps.contains { $0.contains("recipes") || $0.contains("bites") || $0.contains("20 minutes") || $0.hasPrefix("Brown") }, "\(steps)")
+                XCTAssertEqual(r.ingredients.filter { $0.name.contains("amarind") }.count, 1)
+            }
+        }
+    }
+    func testChatRulesKeepRealSteps() {
+        let r = read(say("Make the sauce with 2 tablespoons of honey. Cook it for 20 minutes. Brown the mince in a pan. Season the lamb and brown it. Add the seasoning and the stock."))
+        has(r, "Make the sauce"); has(r, "Cook it for 20 minutes"); has(r, "Brown the mince"); has(r, "Add the seasoning")
+    }
     func testCaption() {
         let r = RecipeEngine.read(VideoNotes(caption: Samples.caption))
         XCTAssertEqual(r.title, "Crispy chilli beef"); XCTAssertEqual(r.serves, "Serves 2"); XCTAssertEqual(r.ingredients.count, 11)
