@@ -63,8 +63,10 @@ public struct Step: Codable, Sendable, Identifiable, Equatable, Hashable {
     public var text: String
     public var needs: [String]
     public var timers: [StepTimer]
-    public init(text: String, needs: [String] = [], timers: [StepTimer] = []) {
-        self.text = text; self.needs = needs; self.timers = timers
+    /// Seconds into the video where this happens, when it is known.
+    public var start: Double?
+    public init(text: String, needs: [String] = [], timers: [StepTimer] = [], start: Double? = nil) {
+        self.text = text; self.needs = needs; self.timers = timers; self.start = start
     }
 }
 

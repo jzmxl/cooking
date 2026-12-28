@@ -8,7 +8,9 @@ struct CookView: View {
     var recipe: Recipe
     /// Page 0 is getting everything out; steps follow.
     @State var page = 0
+    var video: URL?
     @State private var out = Set<UUID>()
+    @State private var clip: Clip?
 
     private var offset: Int { recipe.ingredients.isEmpty ? 0 : 1 }
     private var pages: Int { recipe.steps.count + offset }
@@ -25,6 +27,7 @@ struct CookView: View {
             footer.padding(.horizontal, 20).padding(.vertical, 10)
         }
         .background(Look.night.ignoresSafeArea())
+        .sheet(item: $clip) { ClipView(clip: $0) }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -74,6 +77,9 @@ struct CookView: View {
                         Text("You need").font(.headline).foregroundStyle(Look.soft)
                         ForEach(s.needs, id: \.self) { Text(capital($0)).font(.title3).foregroundStyle(Look.text) }
                     }
+                }
+                if let video, let range = RecipeEngine.clip(n, in: recipe), let at = s.start {
+                    ShowMe(at: at) { clip = Clip(url: video, title: "Step \(n + 1)", text: s.text, range: range) }
                 }
                 ForEach(s.timers) { t in TimerBar(timer: t, label: s.text, step: n, recipe: recipe.id) }
             }

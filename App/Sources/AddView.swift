@@ -140,7 +140,7 @@ struct AddView: View {
                 if let why = result.sawNothing { recipe.notes.insert("Some of the text on screen couldn't be read, so amounts may be missing. \(why)", at: 0) }
                 let saved = Saved(recipe: recipe, heard: notes.speech.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " "), seen: Self.seen(notes), caption: text)
                 progress = nil
-                if recipe.isEmpty { nothing = saved; trouble = result.heardNothing ?? result.sawNothing } else { store.add(saved, picture: result.picture); finished(saved.id) }
+                if recipe.isEmpty { nothing = saved; trouble = result.heardNothing ?? result.sawNothing } else { store.add(saved, picture: result.picture, video: url); video = nil; finished(saved.id) }
             } catch is CancellationError { progress = nil } catch { progress = nil; trouble = error.localizedDescription }
         }
     }

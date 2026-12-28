@@ -35,12 +35,28 @@ struct DemoScreen: View {
         case "timer": CookView(recipe: store.all[0].recipe, page: 4).onAppear { start(3); start(5) }
         case "add": AddView(start: nil) { _ in }
         case "edit": EditView(recipe: store.all[0].recipe)
-        case "fix": FixView(recipe: store.all[0].recipe, item: store.all[0].recipe.ingredients.last!)
+        case "fix": FixView(saved: store.all[0], item: store.all[0].recipe.ingredients.last!)
         case "reading": NavigationStack { ReadingView(progress: .init(stage: .looking, part: 0.45)).frame(maxHeight: .infinity).background(Look.night.ignoresSafeArea()) }
+        case "serves": NavigationStack { RecipeView(id: store.all[0].id) }.onAppear { store.set(store.all[0].id, factor: 2) }
+        case "showme": if let u = file { CookView(recipe: store.all[0].recipe, page: 4, video: u) }
+        case "clip": if let u = file { ClipView(clip: Clip(url: u, title: "Step 2", text: "Fry for 5 minutes", range: 8...11)) }
         case "import": ImportCheck()
+        case "backup": Text(Self.checkBackup(store)).font(.title3).padding()
         default: HomeView()
         }
     }
+    /// Backs up, restores into an empty app, restores twice, and tries a bad file.
+    private static func checkBackup(_ a: Store) -> String {
+        do {
+            let data = try a.backup(), b = Demo.store(empty: true)
+            let first = try b.restore(data), again = try b.restore(data)
+            let same = b.all.map(\.recipe) == a.all.map(\.recipe)
+            let bad = (try? b.restore(Data("{}".utf8))) == nil && (try? b.restore(Data("junk".utf8))) == nil
+            let ok = first == (2, 0) && again == (0, 2) && same && bad && b.all.count == 2
+            return "BACKUP \(ok ? "OK" : "FAILED") first \(first) again \(again) same \(same) bad refused \(bad)"
+        } catch { return "BACKUP FAILED \(error)" }
+    }
+    private var file: URL? { let a = ProcessInfo.processInfo.arguments; return a.last.map { URL(fileURLWithPath: $0) } }
     private func start(_ n: Int) {
         kitchen.quiet = true
         let r = store.all[0].recipe

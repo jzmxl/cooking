@@ -14,18 +14,21 @@ public enum RecipeEngine {
 
         var said: [String]
         var uses: [[String]] = []
+        var starts: [Double?] = []
+        let timed = (speech.steps + screen.steps).sorted { $0.start < $1.start }
         var why: [String] = []
-        if caption.steps.count >= 2 { said = caption.steps }
-        else if speech.steps.count >= 2 && speech.steps.count * 2 >= screen.steps.count { said = speech.steps.map(\.text); uses = speech.steps.map(\.uses) }
+        if caption.steps.count >= 2 { said = caption.steps; starts = Moments.match(caption.steps, to: timed) }
+        else if speech.steps.count >= 2 && speech.steps.count * 2 >= screen.steps.count { said = speech.steps.map(\.text); uses = speech.steps.map(\.uses); starts = speech.steps.map(\.start) }
         else if !screen.steps.isEmpty {
-            said = screen.steps.map(\.text)
+            said = screen.steps.map(\.text); starts = screen.steps.map(\.start)
             if screen.steps.filter({ $0.verb != "add" }).count < 2 { why.append("The steps follow the order things appeared on screen, because the video didn't spell out a method.") }
-        } else { said = speech.steps.map(\.text) + caption.steps }
+        } else { said = speech.steps.map(\.text) + caption.steps; starts = speech.steps.map(\.start) }
 
         var items = list.finished()
         let title = caption.title ?? screen.title ?? speech.title ?? fallback(list.rows)
         if caption.items.filter({ $0.amount != nil }).count >= 3, items.contains(where: { $0.check != nil }) { why.append("Amounts come from the caption first, then the video.") }
-        let steps = steps(said, list.rows, uses)
+        var steps = steps(said, list.rows, uses)
+        if !timed.isEmpty { for n in steps.indices where n < starts.count { steps[n].start = starts[n] } }
         if items.isEmpty && !steps.isEmpty { why.append("No ingredients were named clearly. You can add them yourself.") }
         if !items.isEmpty && steps.isEmpty { why.append("The video didn't explain a method, so there are only ingredients here.") }
         // Only junk was found: one stray food word is not a recipe.

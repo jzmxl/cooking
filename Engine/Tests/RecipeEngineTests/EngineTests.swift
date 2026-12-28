@@ -125,8 +125,58 @@ final class EngineTests: XCTestCase {
         let words = (Samples.pasta + Samples.messy + Samples.baking).flatMap { $0.text.split(separator: " ").map(String.init) } + ["½", "1/2", "-", "–", "x", "2x400g", "°", ",", ".", "a", "of", "and a half", "\n", "•", ":"]
         for _ in 0..<400 {
             let s = (0..<Int.random(in: 1...40)).map { _ in words.randomElement(using: &g)! }.joined(separator: " ")
-            _ = RecipeEngine.read(VideoNotes(speech: say(s), screen: [ScreenFrame(time: 0, lines: [ScreenLine(s)]), ScreenFrame(time: 1, lines: [ScreenLine(String(s.prefix(20)))])], caption: s))
+            let r = RecipeEngine.read(VideoNotes(speech: say(s), screen: [ScreenFrame(time: 0, lines: [ScreenLine(s)]), ScreenFrame(time: 1, lines: [ScreenLine(String(s.prefix(20)))])], caption: s))
+            for f in [0.5, 1, 2, 3] { _ = RecipeEngine.adjusted(r, by: f, metric: true) }; _ = RecipeEngine.clip(0, in: r)
         }
+    }
+    func testServings() {
+        for (a, f, b) in [("50 g", 2.0, "100 g"), ("2", 1.5, "3"), ("1", 0.5, "½"), ("1 tsp", 3, "1 tbsp"), ("½ tsp", 2, "1 tsp"), ("1½ tbsp", 2, "3 tbsp"), ("2 x 400 g tins", 2, "4 x 400 g tins"), ("400 g tin", 2, "2 x 400 g tins"),
+                          ("400 g tin", 0.5, "½ x 400 g tin"), ("a handful", 2, "2 handfuls"), ("a good pinch", 2, "2 good pinches"), ("a handful", 0.5, "a small handful"), ("3 to 4", 2, "6 to 8"), ("4 cloves", 0.5, "2 cloves"), ("600 g", 2, "1.2 kg"),
+                          ("1 kg", 0.5, "500 g"), ("500 ml", 3, "1.5 litres"), ("a little", 2, "a little"), ("", 2, ""), ("to taste", 2, "to taste"), ("60 g + 80 g", 2, "120 g + 160 g"), ("75 g", 1.0 / 3, "25 g"), ("1 can", 2, "2 cans"), ("1 large", 2, "2 large")] {
+            XCTAssertEqual(Adjust.amount(a, f, false, "x"), b, "\(a) x\(f)")
+        }
+        let r = RecipeEngine.adjusted(read(Samples.pasta), by: 2, metric: false)
+        XCTAssertEqual(amount(r, "butter"), "100 g"); has(r, "add 100 g of butter and 8 cloves of garlic"); has(r, "Slice up 4 chicken breasts"); has(r, "for about 6 minutes"); has(r, "simmer for 3 to 4 minutes")
+        XCTAssertEqual(r.steps.flatMap(\.timers), read(Samples.pasta).steps.isEmpty ? [] : r.steps.flatMap(\.timers))
+        let o = RecipeEngine.adjusted(RecipeEngine.read(VideoNotes(screen: Samples.overlay)), by: 2, metric: false)
+        XCTAssertTrue(o.ingredients.contains { $0.line == "2 onions" }); has(o, "Add 2 onions and 6 garlic cloves"); has(o, "2 x 400 g tins of chopped tomatoes"); has(o, "Fry for 5 minutes")
+        let b = RecipeEngine.adjusted(read(Samples.baking), by: 2, metric: false)
+        has(b, "350°F (175°C) for 25 minutes"); has(b, "rise for 1½ hours"); XCTAssertEqual(amount(b, "flour"), "1 kg")
+        XCTAssertEqual(RecipeEngine.adjusted(read(Samples.pasta), by: 1, metric: false).plainText, read(Samples.pasta).plainText)
+    }
+    func testServingChoices() {
+        var r = Recipe(title: "x"); XCTAssertEqual(RecipeEngine.servingChoices(r).choices.map(\.label), ["½×", "1×", "2×", "3×"])
+        r.serves = "Serves 2"; XCTAssertEqual(RecipeEngine.servingChoices(r).choices.map(\.label), ["2", "4", "6"]); XCTAssertEqual(RecipeEngine.servingChoices(r).choices.map(\.factor), [1, 2, 3])
+        r.serves = "Serves 3 to 4"; XCTAssertEqual(RecipeEngine.servingChoices(r).choices.map(\.label), ["2", "3", "4", "6"])
+        r.serves = "Makes 16"; XCTAssertEqual(RecipeEngine.servingChoices(r).choices.map(\.label), ["8", "16", "32", "48"])
+        r.serves = "Serves 2"; XCTAssertEqual(RecipeEngine.adjusted(r, by: 3, metric: false).serves, "Serves 6")
+        r.serves = "family"; XCTAssertEqual(RecipeEngine.servingChoices(r).choices.count, 4)
+    }
+    func testCupsToGrams() {
+        let r = unseen("american"); XCTAssertTrue(RecipeEngine.hasCups(r)); XCTAssertFalse(RecipeEngine.hasCups(read(Samples.pasta)))
+        let m = RecipeEngine.adjusted(r, by: 1, metric: true)
+        XCTAssertEqual(amount(m, "rice"), "about 190 g"); XCTAssertEqual(amount(m, "beef broth"), "about 480 ml"); XCTAssertEqual(amount(m, "ground beef"), "about 455 g"); XCTAssertEqual(amount(m, "cheddar"), "about 115 g"); XCTAssertEqual(amount(m, "taco"), "1 tbsp")
+        has(m, "about 190 g of rice"); XCTAssertEqual(amount(RecipeEngine.adjusted(r, by: 2, metric: true), "rice"), "about 380 g")
+        XCTAssertEqual(Adjust.amount("1 cup", 1, true, "dragon fruit"), "1 cup"); XCTAssertEqual(Adjust.amount("2 cups", 1, true, "cream cheese"), "about 460 g"); XCTAssertEqual(Adjust.amount("1 stick", 1, true, "butter"), "about 115 g")
+    }
+    func testMomentsInTheVideo() {
+        // One sentence with no full stops: each step still gets its own time, in order.
+        let r = read(Samples.realReader), at = r.steps.compactMap(\.start)
+        XCTAssertEqual(at.count, r.steps.count); XCTAssertEqual(at, at.sorted()); XCTAssertGreaterThan(Set(at).count, r.steps.count - 2)
+        let words = Samples.realReader[0].text.split(separator: " ").map(String.init), pour = Double(words.firstIndex(of: "pour")!) * 0.35
+        XCTAssertEqual(r.steps.first { $0.text.hasPrefix("Pour") }!.start!, pour, accuracy: 2.5)
+        let c = RecipeEngine.clip(3, in: r)!; XCTAssertLessThan(c.lowerBound, r.steps[3].start! + 0.01); XCTAssertGreaterThanOrEqual(c.upperBound - c.lowerBound, 4); XCTAssertLessThanOrEqual(c.upperBound - c.lowerBound, 26)
+        let s = RecipeEngine.read(VideoNotes(screen: Samples.overlay)); XCTAssertEqual(s.steps[1].start!, 9, accuracy: 0.6); XCTAssertNil(RecipeEngine.clip(99, in: s))
+        // Caption steps borrow times from what was said; with no video there are none.
+        let both = RecipeEngine.read(VideoNotes(speech: [TimedText("Melt the butter in a pan.", start: 0, end: 4), TimedText("Fry the chicken for 5 minutes.", start: 10, end: 14), TimedText("Pour in the cream and simmer.", start: 20, end: 24)],
+            caption: "Creamy chicken\nIngredients:\n50g butter\n2 chicken breasts\n200ml cream\nMethod:\n1. Melt butter in a large pan.\n2. Fry chicken 5 mins.\n3. Add the cream and simmer."))
+        XCTAssertEqual(both.steps.map { $0.start.map { Int($0) } }, [0, 10, 20])
+        XCTAssertTrue(RecipeEngine.read(VideoNotes(caption: Samples.caption)).steps.allSatisfy { $0.start == nil })
+        let p = r.ingredients.first { $0.name.contains("parsley") }!; XCTAssertEqual(RecipeEngine.firstStep(using: p, in: r), r.steps.count - 1)
+    }
+    func testOldRecipesStillOpen() throws {
+        let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","title":"T","ingredients":[],"notes":[],"steps":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FE","text":"Fry","needs":[],"timers":[]}]}"#
+        XCTAssertNil(try JSONDecoder().decode(Recipe.self, from: Data(old.utf8)).steps[0].start)
     }
     func testEditingKeepsNeeds() {
         let s = RecipeEngine.steps(["Fry the onion for 3 minutes", "Add the butter"], ingredients: [Ingredient(name: "red onion", amount: "1"), Ingredient(name: "butter", amount: "50 g")])

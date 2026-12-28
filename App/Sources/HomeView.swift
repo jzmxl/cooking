@@ -9,6 +9,10 @@ struct HomeView: View {
     @State private var adding: Incoming?
     @State private var search = ""
     @State private var fileTrouble = false
+    @State private var backup: BackupFile?
+    @State private var saving = false
+    @State private var restoring = false
+    @State private var said: String?
 
     private var shown: [Saved] {
         let q = search.trimmingCharacters(in: .whitespaces)
@@ -21,6 +25,15 @@ struct HomeView: View {
                 .background(Look.night.ignoresSafeArea())
                 .navigationTitle("Cookalong")
                 .navigationDestination(for: UUID.self) { RecipeView(id: $0) }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            if !store.all.isEmpty { Button("Back up recipes", systemImage: "square.and.arrow.up", action: startBackup) }
+                            Button("Restore a backup", systemImage: "square.and.arrow.down") { restoring = true }
+                        } label: { Label("More", systemImage: "ellipsis") }
+                    }
+                }
+                .fileImporter(isPresented: $restoring, allowedContentTypes: [.json]) { restore($0) }
                 .safeAreaInset(edge: .bottom) {
                     Button { adding = Incoming() } label: { Label("Add a video", systemImage: "plus") }
                         .buttonStyle(AmberButton()).padding(.horizontal, 20).padding(.vertical, 10).background(Look.night)
@@ -31,7 +44,27 @@ struct HomeView: View {
             guard url.isFileURL else { return }
             if let copy = try? AddView.keep(url) { adding = Incoming(url: copy) } else { fileTrouble = true }
         }
+        .fileExporter(isPresented: $saving, document: backup, contentType: .json, defaultFilename: "Cookalong backup \(Date().formatted(.iso8601.year().month().day()))") { r in
+            switch r {
+            case .success: said = "Backed up \(store.all.count) \(store.all.count == 1 ? "recipe" : "recipes"). Videos aren't included."
+            case .failure: said = "The backup couldn't be saved. Your recipes haven't changed."
+            }
+            backup = nil
+        }
+        .alert(said ?? "", isPresented: Binding(get: { said != nil }, set: { if !$0 { said = nil } })) { Button("OK") {} }
         .alert("That video couldn't be opened", isPresented: $fileTrouble) { Button("OK") {} } message: { Text("Save it to Photos, then add it from there.") }
+    }
+
+    private func startBackup() {
+        do { backup = BackupFile(data: try store.backup()); saving = true } catch { said = "The backup couldn't be made. Your recipes haven't changed." }
+    }
+    private func restore(_ r: Result<URL, Error>) {
+        do {
+            let url = try r.get(), open = url.startAccessingSecurityScopedResource()
+            defer { if open { url.stopAccessingSecurityScopedResource() } }
+            let (added, already) = try store.restore(Data(contentsOf: url))
+            said = (added == 0 ? "Nothing new to add." : "Added \(added) \(added == 1 ? "recipe" : "recipes").") + (already > 0 ? " \(already) already here, left as \(already == 1 ? "it is" : "they are")." : "")
+        } catch { said = "That isn't a Cookalong backup, or it's damaged. Your recipes haven't changed." }
     }
 
     private var list: some View {

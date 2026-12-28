@@ -17,7 +17,7 @@ struct RecipeView: View {
     }
 
     private func page(_ s: Saved) -> some View {
-        let r = s.recipe
+        let r = s.shown
         return ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -26,7 +26,7 @@ struct RecipeView: View {
                     if !facts.isEmpty { Text(facts.joined(separator: ", ")).foregroundStyle(Look.soft) }
                     ForEach(r.notes, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Look.soft) }
                 }
-                if !r.ingredients.isEmpty { ingredients(r) }
+                if !r.ingredients.isEmpty { servings(s); ingredients(r) }
                 if !r.steps.isEmpty {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Method").font(.title2.weight(.semibold)).foregroundStyle(Look.text)
@@ -50,6 +50,7 @@ struct RecipeView: View {
                 Menu {
                     Button("Edit", systemImage: "pencil") { editing = true }
                     Button("What the video said", systemImage: "text.quote") { source = true }
+                    if let size = store.videoSize(id) { Button("Remove the video (\(size))", systemImage: "film") { store.removeVideo(id) } }
                     Button("Delete", systemImage: "trash", role: .destructive) { deleting = true }
                 } label: { Label("More", systemImage: "ellipsis") }
             }
@@ -59,12 +60,35 @@ struct RecipeView: View {
                 Button("Start cooking") { cooking = true }.buttonStyle(AmberButton()).padding(.horizontal, 20).padding(.vertical, 10).background(Look.night)
             }
         }
-        .fullScreenCover(isPresented: $cooking) { CookView(recipe: r) }
-        .sheet(isPresented: $editing) { EditView(recipe: r) }
+        .fullScreenCover(isPresented: $cooking) { CookView(recipe: r, video: store.video(id)) }
+        .sheet(isPresented: $editing) { EditView(recipe: s.recipe) }
         .sheet(isPresented: $source) { SourceView(saved: s) }
-        .sheet(item: $fixing) { FixView(recipe: r, item: $0).presentationDetents([.medium]) }
+        .sheet(item: $fixing) { FixView(saved: s, item: $0).presentationDetents([.medium, .large]) }
         .confirmationDialog("Delete this recipe?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete recipe", role: .destructive) { store.remove(id); dismiss() }
+        }
+    }
+
+    /// Tap 2, 4 or 6 and every amount follows, in the steps too.
+    private func servings(_ s: Saved) -> some View {
+        let (title, choices) = RecipeEngine.servingChoices(s.recipe), now = s.factor ?? 1
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).foregroundStyle(Look.soft)
+            HStack(spacing: 4) {
+                ForEach(choices, id: \.self) { c in
+                    let on = abs(c.factor - now) < 0.001
+                    Button { store.set(id, factor: c.factor) } label: {
+                        Text(c.label).font(.headline).foregroundStyle(on ? Look.onAmber : Look.text).frame(maxWidth: .infinity, minHeight: 46)
+                            .background(on ? Look.amber : .clear, in: .rect(cornerRadius: 11)).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(4).background(Look.raised, in: .rect(cornerRadius: 14))
+            if RecipeEngine.hasCups(s.recipe) {
+                Toggle("Grams instead of cups", isOn: Binding(get: { s.metric ?? false }, set: { store.set(id, metric: $0) })).foregroundStyle(Look.text).frame(minHeight: 44)
+            }
+            if now != 1 { Text("Cooking times are the video's, so check as you go. A bigger batch can take longer.").font(.subheadline).foregroundStyle(Look.soft) }
         }
     }
 
@@ -113,20 +137,28 @@ func grouped(_ all: [Ingredient]) -> [(String, [Ingredient])] {
 struct FixView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    var recipe: Recipe, item: Ingredient
+    var saved: Saved, item: Ingredient
+    private var recipe: Recipe { saved.recipe }
+    private var scaled: Bool { (saved.factor ?? 1) != 1 || saved.metric == true }
     @State private var amount = ""
+    @State private var clip: Clip?
     @FocusState private var typing: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(capital(item.name)).font(.title2.weight(.semibold)).foregroundStyle(Look.text)
             Text(item.check ?? "").foregroundStyle(Look.soft)
+            if let u = store.video(saved.id), let n = RecipeEngine.firstStep(using: item, in: recipe), let at = recipe.steps[n].start, let range = RecipeEngine.clip(n, in: recipe) {
+                ShowMe(at: at) { typing = false; clip = Clip(url: u, title: capital(item.name), text: recipe.steps[n].text, range: range) }
+            }
+            if scaled { Text("Enter the amount for the video's own serving size.").font(.subheadline).foregroundStyle(Look.soft) }
             TextField("Amount, such as 200 g", text: $amount).font(.title3).focused($typing).submitLabel(.done).onSubmit(save)
                 .padding(14).background(Look.raised, in: .rect(cornerRadius: 14))
             Button(amount.trimmingCharacters(in: .whitespaces).isEmpty ? "Fine without an amount" : "Save", action: save).buttonStyle(AmberButton())
             Spacer()
         }
         .padding(20).padding(.top, 12).frame(maxWidth: .infinity, alignment: .leading).background(Look.night.ignoresSafeArea())
-        .onAppear { amount = item.amount; typing = true }
+        .sheet(item: $clip) { ClipView(clip: $0) }
+        .onAppear { amount = recipe.ingredients.first { $0.id == item.id }?.amount ?? item.amount; typing = true }
     }
     private func save() {
         var r = recipe

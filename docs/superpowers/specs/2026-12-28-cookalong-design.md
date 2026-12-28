@@ -14,7 +14,6 @@ Save a cooking video from TikTok, give it to the app, and get a neat written rec
 ## Non-goals
 - Fetching videos from a TikTok link (unreliable). The user saves the video first.
 - Languages other than English.
-- Keeping the video, or playing it beside the steps (that was look C).
 
 ## Approaches considered
 1. **iPhone app, Apple's built-in speech and text readers, plus our own rules engine (picked).** Free and offline. Rules are less clever than a large model.
@@ -32,6 +31,11 @@ Save a cooking video from TikTok, give it to the app, and get a neat written rec
 - Steps come from cooking actions in speech, or a method in the caption. With neither, they come from the order text appears on screen, and the recipe says so.
 - A range ("10 to 12 minutes") sets the timer to the lower end, so you check early.
 - Timers keep running when you change step, and notify you if the app is closed.
+
+## Added 28 Dec 2026 (picked in chat)
+- Servings: tap 2, 4 or 6 and every amount changes, in the steps as well. Times stay as the video said. Cups can show as grams, marked "about".
+- "Show me this bit": a button on each step that plays that part of the video on a loop. The video is kept with the recipe and can be removed.
+- Backup: one file of recipes and pictures, without videos. Restoring adds and never replaces.
 
 ## Builder's calls
 Name "Cookalong"; iOS 26 or later (the user's phone is on 27) for the newer speech tools, falling back to the older on-device recogniser.

@@ -160,19 +160,18 @@ enum SpeechReader {
     }
 
     /// Joins the recogniser's bits into whole sentences, remembering when each began.
-    static func sentences(_ speech: [TimedText]) -> [(text: String, start: Double)] {
+    static func sentences(_ speech: [TimedText]) -> [(text: String, times: [Double])] {
         var words: [(String, Double)] = []
         for s in speech.sorted(by: { $0.start < $1.start }) {
             let w = s.text.split(whereSeparator: \.isWhitespace).map(String.init)
             for (n, x) in w.enumerated() { words.append((x, s.start + (s.end - s.start) * Double(n) / Double(max(1, w.count)))) }
         }
-        var out: [(String, Double)] = [], cur: [String] = [], at = 0.0
+        var out: [(String, [Double])] = [], cur: [String] = [], at: [Double] = []
         for (n, (w, time)) in words.enumerated() {
-            if cur.isEmpty { at = time }
-            cur.append(w)
+            cur.append(w); at.append(time)
             let paused = n + 1 < words.count && words[n + 1].1 - time > 2.5
             if let e = w.last, "!?;".contains(e) || e == "." && !["approx.", "tbsp.", "tsp.", "min.", "mins.", "g.", "oz."].contains(w.lowercased()) || paused && cur.count > 2 {
-                out.append((cur.joined(separator: " "), at)); cur = []
+                out.append((cur.joined(separator: " "), at)); cur = []; at = []
             }
         }
         if !cur.isEmpty { out.append((cur.joined(separator: " "), at)) }
@@ -347,7 +346,7 @@ enum SpeechReader {
         var out = Spoken()
         var waiting: [String] = [], group: String?
         var fresh = 0 // sentences since the last step, so "two tablespoons of honey" can join the "Add" before it
-        for (n, (raw, start)) in sentences(speech).enumerated() {
+        for (n, (raw, spoken)) in sentences(speech).enumerated() {
             let plain = Numbers.normalise(fixHearing(raw))
             let all = tokens(plain)
             let low = plain.lowercased()
@@ -360,7 +359,11 @@ enum SpeechReader {
             let part = low.range(of: "\\b(for|make|start with|on to) (the|my|your|our) ([a-z]+ )?(marinade|sauce|dressing|filling|topping|icing|frosting|batter|dough|glaze|base|dip|rub|paste|coating|salad|slaw|salsa|crumb|curry|rice)\\b", options: .regularExpression)
                 .map { "For the " + low[$0].split(separator: " ").drop { !["the", "my", "your", "our"].contains($0) }.dropFirst().joined(separator: " ") }
             if let part { group = part }
+            var passed = 0
             for c in clauses(all) {
+                // One long sentence can hold the whole recipe, so time each action by how far through it comes.
+                let start = spoken[min(spoken.count - 1, passed * spoken.count / max(1, all.count))]
+                passed += c.count
                 if let (b, verb) = instruction(c), !(verb == "make" && out.steps.isEmpty && b.contains { $0.isAny(Titles.dishes) } && !b.contains { $0.isNumber }), !(listing && verb == "start" && ingredients(in: b).allSatisfy { $0.amount != nil } && !ingredients(in: b).isEmpty) {
                     let s = sentenceCase(Numbers.prettify(RecipeEngineText.clean(text(b)))).trimming(",.;:")
                     let inStep = ingredients(in: b, used: true)

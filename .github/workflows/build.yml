@@ -27,7 +27,7 @@ jobs:
           cd out && zip -qry Cookalong.ipa Payload && unzip -tq Cookalong.ipa
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v1.0-${{ github.run_number }}" out/Cookalong.ipa --target "$GITHUB_SHA" --title "Cookalong 1.0 (${{ github.run_number }})" --notes "Unsigned .ipa. Sign it with your own certificate to install it. Needs iOS 26 or later."
+        run: gh release create "v1.1-${{ github.run_number }}" out/Cookalong.ipa --target "$GITHUB_SHA" --title "Cookalong 1.1 (${{ github.run_number }})" --notes "Unsigned .ipa. Sign it with your own certificate to install it. Needs iOS 26 or later."
   # Slow, so it never holds up the app: reads the test videos with Apple's readers, and takes pictures of the screens.
   check:
     needs: engine
@@ -55,8 +55,8 @@ jobs:
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for v in json.load(sys.stdin)['devices'].values() for x in v if 'Pro Max' in x['name']];print(d[-1]['udid'])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b > /dev/null
           xcrun simctl install "$ID" App/sim/Build/Products/Debug-iphonesimulator/Cookalong.app
-          for s in empty home add reading recipe recipe2 ready cook needs timer fix edit; do
-            xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo $s > /dev/null; sleep 5
+          for s in empty home add reading recipe recipe2 serves ready cook showme clip needs timer fix edit backup; do
+            xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo $s "$PWD/Tools/samples/text-only.mp4" > /dev/null; sleep 6
             xcrun simctl io "$ID" screenshot "out/$s.png" 2> /dev/null
           done
           xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo import "$PWD/Tools/samples/text-only.mp4" > /dev/null; sleep 120
