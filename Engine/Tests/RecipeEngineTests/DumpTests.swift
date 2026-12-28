@@ -9,5 +9,5 @@ func show(_ r: Recipe) -> String {
     return s + r.notes.map { "  note: \($0)\n" }.joined()
 }
 final class DumpTests: XCTestCase {
-    func testDump() { print("  #real\n" + show(RecipeEngine.read(VideoNotes(speech: Samples.realReader)))); for (n, v) in Samples.unseen { print("  #\(n)\n" + show(RecipeEngine.read(v))) } }
+    func testDump() { for (n, v) in Samples.heard { print("  #heard \(n)\n" + show(RecipeEngine.read(VideoNotes(speech: say(v))))) } }
 }

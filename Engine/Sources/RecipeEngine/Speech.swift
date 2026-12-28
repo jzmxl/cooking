@@ -13,7 +13,7 @@ enum Cooking {
         "throw", "bung", "tip", "slide", "lay", "repeat", "divide", "lower", "continue", "return", "allow", "grab", "stick", "separate", "open", "drop", "push", "move", "ensure", "taste", "adjust", "go", "wait", "load", "lift", "dollop", "splash", "bash", "scrape", "flatten", "get", "submerge", "reserve", "save", "create", "work", "form"]
     static let kit: Set<String> = Set("""
     pan pans pot oven bowl tray tin wok grill hob heat lid fridge freezer fryer airfryer dish plate board foil paper blender processor microwave skillet casserole saucepan colander sieve rack baking barbecue bbq stove skewers jug whisk \
-    sauce dough batter mixture marinade filling meat dressing topping crust base glaze paste side sides everything roux steam slow-cooker cooker skin skins tongs fat bones stalks stems excess foam mix patties balls wraps layers spices seasonings ingredients juices seasoning
+    sauce dough batter mixture marinade filling meat dressing topping crust base glaze paste side sides everything roux steam slow-cooker cooker boil simmer skin skins tongs fat bones stalks stems excess foam mix patties balls wraps layers spices seasonings ingredients juices seasoning
     """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init))
 
     /// Every form of every verb, to its plain form. The flag marks past forms, which need "I" or "we" in front.
@@ -141,6 +141,10 @@ enum SpeechReader {
             ("(?i)\\b(the )?(first|next|last|final) (thing|step|job)( (that )?(you|we|i)('re|'ll| are| will)? ?(want|need|have|going|wanna|gonna)?( to)?( do)?)? is( to)?\\b", ""),
             ("(?i),?\\s*\\band (that'?s it|that is it|you'?re done|enjoy|there you (go|have it)|that'?s that|you'?re good to go)\\b[^.!?]*", ""),
             ("(?i)\\bbook (?=(\\S+ ){0,5}(g|grams|pasta|rice|noodles|minutes|chicken|onions?|it for)\\b)", "cook "), ("(?i)\\b(g|grams) of (pen|penny|pennies)\\b", "$1 of penne"), ("(?i)\\b(cook|boil|drain) (your |the |some )?(pen|penny)\\b", "$1 $2penne"),
+            ("(?i)\\bper(r)?(y|i)[ -]per(r)?(y|i)\\b", "peri peri"), ("(?i)\\bneed it (for|until|well|on)\\b", "knead it $1"), ("(?i)\\bbread, flour\\b", "bread flour"), ("(?i)\\bcastor sugar\\b", "caster sugar"), ("(?i)\\bgarlic masala\\b", "garam masala"),
+            ("(?i)\\bjulian(ne|ned|a)? (?=\\w)", "julienned "), ("(?i)\\bwith toms\\b", "with tongs"), ("(?i)\\ba line (baking|tin|tray)", "a lined $1"), ("(?i)\\b(minutes until it'?s) frosty\\b", "$1 frothy"), ("(?i)\\bwhile there'?s still\\b", "while they're still"),
+            ("(?i)\\b(and|an) in (?=(a|one|two|three|four|half|\\d+) (a )?(tablespoon|teaspoon|cup|tbsp|tsp))", ", add in "), ("(?i)\\b(if you (can|like|want|prefer)) (?=(get|heat|take|add|then|put|preheat|pour|cook|fry|mix|now)\\b)", "$1, then "),
+            ("(?i),?\\s*\\b(and )?that'?s (dinner|lunch|breakfast|dessert|it|your)\\b[^.!?]*", ""), ("(?i),?\\s+\\bmakes? (about |around )?\\d+ \\w+[.\\s]*$", ""),
             ("(?i)\\bfor like (?=\\w+ (min|sec|hour))", "for "), ("(?i),?\\s*\\band (breakfast|dinner|lunch|dessert|that|it)('s| is) (sorted|done|served|ready)\\b[^.!?]*", ""),
             ("(?i)\\b(plain|corn|self[- ]raising|bread|of|all[- ]purpose|gram) flower\\b", "$1 flour"), ("(?i)\\bcorn flour\\b", "cornflour"),
             ("(?i)\\b(tsp|tbsp|teaspoons? of|tablespoons? of|ground|and) (coming|common|cummin|human)\\b(?! (together|up|out|to))", "$1 cumin"),
@@ -175,6 +179,23 @@ enum SpeechReader {
         return out
     }
 
+    /// Is this word the start of a new instruction, going by the words either side of it?
+    private static func startsAction(_ t: [Tok], _ i: Int, _ cur: [Tok]) -> Bool {
+        guard cur.count >= 3, i + 1 < t.count, let f = Cooking.forms[t[i].l], !f.past, f.base == t[i].l, Foods.match(t, i) == nil, let p = cur.last?.l else { return false }
+        guard Cooking.strong.contains(f.base) || ["finish", "place", "put", "turn", "leave", "take", "remove", "get", "let", "bring", "tip", "lay"].contains(f.base) else { return false }
+        let n = t[i + 1]
+        guard n.isNumber || n.isAny(["it", "the", "them", "everything", "in", "into", "your", "some", "my", "a", "that", "this", "these", "those", "with", "on", "over", "off", "at", "up", "out", "down", "and", "well", "gently", "together"])
+            || Cooking.forms[n.l].map { !$0.past && Cooking.strong.contains($0.base) } ?? false else { return false }
+        if ["the", "a", "an", "to", "of", "my", "your", "our", "and", "or", "it", "i", "you", "we", "they", "is", "are", "was", "that", "this", "them", "these", "those", "golden", "light", "dark", "let", "not", "can", "will", "just", "until", "you'll", "gonna", "gently", "finely", "then", "some", "deep", "air", "pan", "stir", "slowly", "with", "in", "on", "for", "into", "really", "good", "quick", "easy", "if", ",", "don't", "slow"].contains(p) {
+            // "...it well bake it" and "...pan it" aside, "it" ends a thought only when a verb came just before: "mix it add the".
+            return p == "it" && cur.count >= 4 && Cooking.forms[cur[cur.count - 2].l] != nil && !cur.contains { ["let", "until", "make", "to", "before", "if", "keep"].contains($0.l) }
+                || p == "pan" && cur.count >= 5 && ["the", "a", "your", "same", "hot", "large"].contains(cur[cur.count - 2].l) || p == "golden" && cur.count >= 5 || p == "in" && cur.count >= 5 && ["it", "them", "back"].contains(cur[cur.count - 2].l)
+        }
+        return Foods.known.contains(singular(p)) || endsFood(cur) || Cooking.kit.contains(p) || cur.count >= 7
+            || ["minutes", "minute", "hour", "hours", "brown", "together", "boil", "half", "cover", "tightly", "up", "aside", "out", "smooth", "side", "down", "off", "°c"].contains(p) || p.hasPrefix("°")
+    }
+    static func endsFood(_ b: [Tok]) -> Bool { (1...4).contains { n in b.count >= n && Foods.match(b, b.count - n)?.next == b.count } }
+
     /// Cuts a sentence where a new action starts.
     static func clauses(_ t: [Tok]) -> [[Tok]] {
         var out: [[Tok]] = [], cur: [Tok] = [], i = 0
@@ -190,10 +211,12 @@ enum SpeechReader {
                 else if j < t.count, t[j].isAny(Cooking.people), verbsIn(cur), let l = Cooking.lead(t, j), l.at > j { cut = !["until", "so", "if", "when", "once", "that", "as", "what", "how", "because", "before"].contains(cur.last?.l ?? "") }
                 else if j > i, cur.count >= 9, verbsIn(cur), let l = Cooking.lead(t, j), l.at == j, !t[j].l.hasSuffix("ing"), Cooking.strong.contains(l.verb) || Cooking.weak.contains(l.verb) { cut = true }
                 else if j == i, cur.count >= 12, verbsIn(cur), let f = Cooking.forms[w], !f.past, Cooking.strong.contains(f.base), !["the", "a", "to", "of", "my", "and", "it", "until", "or", "your", "some", "is", "are", "that", "this", "them", "golden", "light", "dark", "let", "everything", "not"].contains(cur.last?.l ?? ""), Foods.match(t, i) == nil { cut = true }
-                // No punctuation at all: "add a cup of water cover it and leave it".
-                else if j == i, cur.count >= 3, verbsIn(cur), let f = Cooking.forms[w], !f.past, w == f.base, i + 1 < t.count, t[i + 1].isNumber || ["it", "the", "them", "everything", "in", "your", "some", "my", "a"].contains(t[i + 1].l),
-                        Foods.match(t, i) == nil, let p = cur.last, p.isWord, Foods.known.contains(singular(p.l)) || ["minutes", "minute", "hour", "hours", "brown", "golden", "pan", "bowl", "oven", "it", "well", "together", "in"].contains(p.l),
-                        !(p.l == "it" && cur.contains { ["let", "until", "make", "to", "before", "if"].contains($0.l) }) { cut = true }
+                // No punctuation at all: "drain off the fat toss in half an onion".
+                else if j == i, startsAction(t, i, cur), verbsIn(cur) || cur.contains(where: \.isNumber) { cut = true }
+                // "In a separate bowl", "for the icing" and "while that's cooking" open the next action.
+                else if j == i, cur.count >= 4, verbsIn(cur), w == "in" && ["separate", "another", "same", "different"].contains(where: { $0 == (i + 2 < t.count ? t[i + 2].l : "") || $0 == (i + 1 < t.count ? t[i + 1].l : "") })
+                            || w == "for" && i + 2 < t.count && t[i + 1].l == "the" && t[i + 2].isAny(["icing", "sauce", "dressing", "topping", "filling", "marinade", "glaze", "frosting", "dough", "batter"])
+                            || w == "while" && i + 1 < t.count && t[i + 1].isAny(["they're", "that's", "it's", "the", "those", "that", "this", "it", "we", "you're"]) && !["for", "a", "little"].contains(cur.last?.l ?? "") { cut = true }
             }
             if cut { out.append(cur); cur = []; while i < t.count, ["and", ","].contains(t[i].l) { i += 1 }; if i < t.count { cur.append(t[i]); i += 1 }; continue }
             cur.append(t[i]); i += 1
@@ -280,11 +303,12 @@ enum SpeechReader {
         while let c = b.lastIndex(where: { $0.l == "," }), c > 1, c + 1 < b.count, b[c + 1].isAny(["it", "it's", "this", "that", "that's", "these", "they", "they're", "i", "you", "we", "look", "oh", "absolutely", "honestly", "so", "delicious", "beautiful", "trust", "okay", "yum", "unreal"]),
               !Cooking.hasSubstance(Array(b[(c + 1)...])) { b = Array(b[..<c]) }
         // Commas the recogniser left out: "turmeric 1 tsp of cumin".
-        for n in stride(from: b.count - 1, to: 1, by: -1) where b[n].isNumber && b[n - 1].isWord && Foods.known.contains(singular(b[n - 1].l)) {
+        for n in stride(from: b.count - 1, to: 1, by: -1) where b[n].isNumber && b[n - 1].isWord && endsFood(Array(b[..<n])) {
             if let (_, k) = amount(b, n), Foods.find(b, k) != nil { b.insert(Tok(",", .mark, gap: false), at: n) }
         }
         while let f = b.last, f.kind == .mark && f.l != ")" && !f.l.hasPrefix("°") || f.isAny(["and", "so", "but", "then", "guys", "okay", "yeah", "now", "just", "or", "the", "a", "i", "we", "you", "nice", "um", "uh"]) { b.removeLast() }
         guard b.count > 1 else { return nil }
+        if verb == "cover", let f = Cooking.forms[b[1].l], !f.past, b[1].l == f.base { b.insert(Tok(",", .mark, gap: false), at: 1) }
         let rest = Array(b.dropFirst())
         if ["save", "make", "check", "follow", "try", "use", "give", "keep", "start", "finish", "set", "leave", "let"].contains(verb), rest.contains(where: { $0.isAny(["video", "recipe", "recipes", "comments", "comment", "follow", "page", "link", "bio", "part", "channel", "book", "ebook"]) }) { return nil }
         if Cooking.weak.contains(verb) && !Cooking.strong.contains(verb) {
@@ -329,7 +353,7 @@ enum SpeechReader {
             let low = plain.lowercased()
             if out.title == nil { out.title = Titles.fromSpeech(low) }
             if n == 0, out.title == nil, all.count <= 7, !all.contains(where: \.isNumber), Titles.looksLikeDish(low), instruction(all) == nil { out.title = Titles.tidy(plain); continue }
-            if out.serves == nil { out.serves = Titles.serves(low) }
+            if out.serves == nil { out.serves = Titles.serves(Numbers.normalise(raw).lowercased()) }
             if out.minutes == nil { out.minutes = Titles.ready(low) }
             let listing = low.range(of: "\\b(you'?ll need|you will need|you need(?! to)|you'?ll want(?! to)|you want(?! to| the| it| your)|ingredients|i'?ve got|we'?ve got|i have|we have|start(ing)? with|here'?s what)\\b", options: .regularExpression) != nil
             fresh += 1

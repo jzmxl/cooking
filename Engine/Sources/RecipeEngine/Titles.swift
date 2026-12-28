@@ -30,7 +30,7 @@ enum Titles {
             guard let r = low.range(of: p, options: .regularExpression), let re = try? NSRegularExpression(pattern: p),
                   let m = re.firstMatch(in: low, range: NSRange(r, in: low)), let g = Range(m.range(at: 1), in: low) else { continue }
             var s = String(low[g])
-            if let cut = s.range(of: "\\b(that|which|in under|in just|in about|for dinner|for lunch|for the|and it|and they|because|so|today|ever|using|if|when|with only|with just|you|i|we|and then|on a|it|is|are|as|to|at)\\b", options: .regularExpression), cut.lowerBound > s.startIndex { s = String(s[..<cut.lowerBound]) }
+            if let cut = s.range(of: "\\b(that|which|in under|in just|in about|for dinner|for lunch|for the|and it|and they|because|so|today|ever|using|if|when|in (?:a|an|the|your|my)|start|preheat|with only|with just|you|i|we|and then|on a|it|is|are|as|to|at)\\b", options: .regularExpression), cut.lowerBound > s.startIndex { s = String(s[..<cut.lowerBound]) }
             // "garlic butter, chicken pasta": a stray comma, but stop once there is a dish.
             var kept: [String] = []
             for bit in s.split(separator: ",") { kept.append(String(bit).trimmed); if tokens(String(bit)).contains(where: { $0.isAny(dishes) }) { break } }
@@ -46,7 +46,7 @@ enum Titles {
 
     static func serves(_ low: String) -> String? {
         let t = low.replacingOccurrences(of: "–", with: "-")
-        for (p, word) in [("\\b(?:serves|feeds|servings?:?|serving size:?|enough for|portions:?)\\s*:?\\s*(?:about |around |roughly )?(\\d+(?:\\s*(?:-|to)\\s*\\d+)?)", "Serves"), ("\\b(\\d+(?:\\s*(?:-|to)\\s*\\d+)?) (?:servings|portions|people)\\b", "Serves"), ("\\bmakes (?:about |around |roughly )?(\\d+(?:\\s*(?:-|to)\\s*\\d+)?)\\b(?! (?:it|this|the|minutes))", "Makes")] {
+        for (p, word) in [("\\b(?:serves|feeds|servings?:?|serving size:?|enough for|portions:?)\\s*:?\\s*(?:about |around |roughly )?(\\d+(?:\\s*(?:-|to)\\s*\\d+)?)", "Serves"), ("\\b(\\d+(?:\\s*(?:-|to)\\s*\\d+)?) (?:servings|portions|people)\\b", "Serves"), ("\\bmakes? (?:about |around |roughly )?(\\d+(?:\\s*(?:-|to)\\s*\\d+)?)\\b(?! (?:it|this|the|minutes))", "Makes")] {
             if let re = try? NSRegularExpression(pattern: p), let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) {
                 return word + " " + t[g].replacingOccurrences(of: "-", with: " to ").replacingOccurrences(of: "  ", with: " ")
             }

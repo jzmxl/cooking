@@ -44,6 +44,14 @@ final class EngineTests: XCTestCase {
         let n = RecipeEngine.read(VideoNotes(screen: [ScreenFrame(time: 0, lines: [ScreenLine("0g e"), ScreenLine("50g butter", y: 0.8), ScreenLine("2 eggs", y: 0.2)])]))
         XCTAssertEqual(n.ingredients.map(\.line).sorted(), ["2 eggs", "50 g butter"])
     }
+    func testRunOnSpeech() {
+        func h(_ n: String) -> Recipe { read(say(Samples.heard.first { $0.0 == n }!.1)) }
+        let a = h("american"); has(a, "Drain off the fat"); has(a, "Toss in ½ onion"); has(a, "ring it to a boil"); has(a, "Turn off the heat"); XCTAssertEqual(amount(a, "beef broth"), "2 cups")
+        let d = h("desi"); XCTAssertEqual(d.title, "Chicken karahi"); has(d, "Remove the skins with tongs"); XCTAssertEqual(amount(d, "coriander seeds"), "1 tsp")
+        let m = h("messy"); XCTAssertEqual(m.title, "Peri peri chicken wraps"); XCTAssertEqual(m.steps.first { $0.text.hasPrefix("Mix") }?.needs.count, 6)
+        let b = h("brownies"); XCTAssertEqual(b.serves, "Makes 16"); XCTAssertEqual(b.steps.count, 7); XCTAssertEqual(b.ingredients.count, 6)
+        let c = h("baking"); XCTAssertEqual(c.title, "Softest cinnamon rolls"); XCTAssertEqual(c.steps.count, 12); XCTAssertEqual(amount(c, "strong bread flour"), "500 g"); has(c, "Knead it for 8 to 10 minutes")
+    }
     func testNoPunctuation() {
         let r = read(Samples.curry)
         XCTAssertGreaterThanOrEqual(r.steps.count, 8)
