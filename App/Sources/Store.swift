@@ -26,7 +26,7 @@ struct Saved: Codable, Identifiable, Equatable, Hashable {
         do { all = try JSONDecoder().decode([Saved].self, from: Data(contentsOf: file)) }
         catch {
             // Never overwrite a file that couldn't be read.
-            try? FileManager.default.moveItem(at: file, to: folder.appendingPathComponent("recipes-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
+            try? FileManager.default.moveItem(at: file, to: self.folder.appendingPathComponent("recipes-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
             problem = "Your saved recipes couldn't be opened. A copy has been kept."
         }
     }
