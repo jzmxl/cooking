@@ -1,4 +1,5 @@
 // Stands in for the Claude API in tests. Run directly, it serves one fixed recipe on port 8787.
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 export function sse(text, stop_reason = 'end_turn') {
@@ -36,6 +37,7 @@ if (process.argv[1]?.endsWith('fake-claude.mjs')) {
   createServer((q, s) => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (q.method === 'OPTIONS') return s.writeHead(204, cors).end();
+    if (q.url === '/video.mp4') return s.writeHead(200, { 'content-type': 'video/mp4' }).end(readFileSync(new URL('video.mp4', import.meta.url)));
     q.resume().on('end', () => s.writeHead(200, { ...cors, 'content-type': 'text/event-stream' }).end(sse(JSON.stringify(SAMPLE))));
   }).listen(8787);
 }

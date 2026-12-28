@@ -1,10 +1,10 @@
 import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Recipe } from '../../core/recipe';
 import { scaleLine } from '../../core/scale';
-import { Button, C, choose, IconButton, Photo, Stepper, T } from '../../ui/kit';
+import { Button, C, choose, IconButton, Photo, Stepper, T, tell } from '../../ui/kit';
 import { library, useLibrary } from '../../ui/library';
 import { startDraft } from '../../ui/startDraft';
 
@@ -40,6 +40,7 @@ function Page({ recipe }: { recipe: Recipe }) {
           <T kind="title" accessibilityRole="header">{recipe.title}</T>
           {!!recipe.description && <T style={{ color: C.soft }}>{recipe.description}</T>}
           {recipe.tags.length > 0 && <T kind="small" style={{ color: C.cobalt, fontWeight: '600' }}>{recipe.tags.join(', ')}</T>}
+          {recipe.source && <Button label="Watch the original" icon="play-circle-outline" look="pale" onPress={() => void Linking.openURL(recipe.source!).catch(() => tell("Couldn't open the link", recipe.source!))} />}
         </View>
 
         {recipe.ingredients.length > 0 && (

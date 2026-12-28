@@ -35,6 +35,14 @@ export const platform: Platform = {
       return [await platform.photos.keep('/preview.jpg')];
     },
   },
+  video: {
+    pick: async () => '/preview.mp4',
+    seconds: async () => 20,
+    stills: async (_, times) => times.map(() => 'QUJD'),
+    keepStills: (_, times) => Promise.all(times.map(() => platform.photos.keep('/preview.jpg'))),
+    transcribe: async () => ({ status: 'ok', lines: [{ start: 1, text: 'Mix the miso and honey' }] }),
+    discard: () => {},
+  },
   key: { get: async () => key, set: async (v) => void (key = v) },
   backup: { share: async () => ({ missingPhotos: 0 }), pickAndRestore: async () => null },
   fetch: (...a) => fetch(...a),

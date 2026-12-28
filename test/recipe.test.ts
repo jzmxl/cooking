@@ -35,6 +35,7 @@ for (const [line, factor, want] of [
   ['200g/7oz butter', 2, '400g/14oz butter'], ['2 cups (500 ml) stock', 2, '4 cups (1000 ml) stock'],
   ['1,000 ml water', 0.5, '500 ml water'], ['1,5 kg potatoes', 2, '3 kg potatoes'], ['0.5 l milk', 0.5, '0.25 l milk'],
   ['00 flour, 500 g', 2, '00 flour, 500 g'], ['a pinch of salt', 2, 'a pinch of salt'], ['7-up', 2, '7-up'],
+  ['about 2 tbsp soy sauce (estimated)', 2, 'about 4 tbsp soy sauce (estimated)'], ['~100 g rice', 2, '~200 g rice'],
   ['1 cup flour', 1 / 3, '⅓ cup flour'], ['3 eggs', 1, '3 eggs'],
 ] as [string, number, string][]) {
   test(`scale ${line} by ${factor}`, () => assert.equal(scaleLine(line, factor), want));

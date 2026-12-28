@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import { applyReply, askClaude } from '../core/claude';
-import { emptyRecipe, photosOf, Recipe, tidy } from '../core/recipe';
+import { applyReply, askClaude, photosUsed, Reply } from '../core/claude';
+import { emptyRecipe, photosOf, Recipe, RecipeSchema, tidy } from '../core/recipe';
 import { unusedPhotos } from '../core/store';
+import { clock, findLink, isTikTok, MAX_SECONDS, speechNote, stillTimes, tikTokCaption, Transcript } from '../core/video';
 import { platform } from '../platform';
 import { choose } from './kit';
 
@@ -20,13 +21,22 @@ interface State {
   recipes: Recipe[];
   draft: Draft | null;
   asking: boolean;
+  /** What is happening while a video is read. */
+  stage: string | null;
   error: string | null;
 }
 
 const DRAFT = 'draft';
 const store = platform.openStore();
-const saved = store.getValue(DRAFT);
-let state: State = { recipes: store.list(), draft: saved ? JSON.parse(saved) : null, asking: false, error: null };
+
+function savedDraft(): Draft | null {
+  const text = store.getValue(DRAFT);
+  if (!text) return null;
+  const d = JSON.parse(text) as Draft;
+  // Parsing fills in anything an older version of the app didn't have.
+  return { ...d, recipe: RecipeSchema.parse(d.recipe), undo: d.undo.map((r) => RecipeSchema.parse(r)) };
+}
+let state: State = { recipes: store.list(), draft: savedDraft(), asking: false, stage: null, error: null };
 let abort: AbortController | null = null;
 const listeners = new Set<() => void>();
 
@@ -106,42 +116,114 @@ export const library = {
   },
 
   stop: () => abort?.abort(),
+  clearError: () => set({ error: null }),
+  busy: () => state.asking,
+  lastError: () => state.error,
+
   async ask() {
     const d = state.draft;
-    if (!d || state.asking) return;
-    const request = d.message.trim();
-    if (!request && !d.attached.length) return;
-    const controller = (abort = new AbortController());
-    set({ asking: true, error: null });
-    try {
-      const apiKey = await platform.key.get();
-      if (!apiKey) throw new Error('To design recipes with Claude, add your API key in Settings.');
+    const request = d?.message.trim();
+    if (!d || (!request && !d.attached.length)) return;
+    await working(async (o, signal) => {
       const recipe = tidy(d.recipe);
       const attached = await Promise.all(d.attached.map(async (name) => ({ name, base64: await platform.photos.base64(name) })));
-      const reply = await askClaude({ apiKey, fetch: platform.fetch, baseURL: process.env.EXPO_PUBLIC_CLAUDE_URL }, recipe, d.earlier, request, attached, controller.signal);
-      const current = state.draft;
-      if (controller.signal.aborted || current?.recipe.id !== recipe.id) return;
-      const out = applyReply(recipe, reply, d.attached);
-      const lost = out.lostPhotos ? ` ${out.lostPhotos === 1 ? 'One photo no longer has a step' : `${out.lostPhotos} photos no longer have a step`}. Tap Undo to get ${out.lostPhotos === 1 ? 'it' : 'them'} back.` : '';
-      set({
-        draft: {
-          ...current,
-          recipe: out.recipe,
-          revision: current.revision + 1,
-          earlier: [...d.earlier, request || 'Made from photos.'].slice(-12),
-          message: '',
-          attached: [],
-          reply: reply.reply + lost,
-          undo: reply.recipe ? [...d.undo, recipe].slice(-10) : d.undo,
-        },
-      });
-    } catch (e) {
-      if (!controller.signal.aborted) set({ error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      if (abort === controller) {
-        abort = null;
-        set({ asking: false });
+      const reply = await askClaude(o, { recipe, earlier: d.earlier, request: request ?? '', attached, signal });
+      if (!signal.aborted) take(recipe, reply, d.attached, request || 'Made from photos.');
+    });
+  },
+
+  /** Drafts a recipe from a video, a link, or both. Returns whether the draft was filled in. */
+  async fromVideo(uri: string | null, pasted: string): Promise<boolean> {
+    const d = state.draft;
+    if (!d) return false;
+    return working(async (o, signal) => {
+      const link = pasted.trim() ? findLink(pasted) : null;
+      if (pasted.trim() && !link) throw new Error('That doesn’t look like a link. Copy it again from TikTok, or clear the box.');
+      const seconds = uri ? await platform.video.seconds(uri) : 0;
+      if (seconds > MAX_SECONDS) throw new Error(`That video is ${clock(seconds)} long. The limit is ${clock(MAX_SECONDS)}, so trim it in Photos first.`);
+
+      let caption: string | null = null;
+      if (link && isTikTok(link)) {
+        set({ stage: 'Looking up the caption' });
+        caption = await tikTokCaption(link, platform.fetch, signal);
       }
-    }
+      if (link && !uri && !caption) {
+        // Keep the link, so that it's there once the video is added.
+        throw new Error(`${isTikTok(link) ? 'TikTok didn’t give a caption for that link' : 'Only TikTok captions can be read from a link'}. Save the video to your phone, then add it here too.`);
+      }
+
+      const times = uri ? stillTimes(seconds) : [];
+      let stills: string[] = [];
+      let transcript: Transcript = { status: 'none' };
+      if (uri) {
+        set({ stage: 'Watching the video' });
+        stills = await platform.video.stills(uri, times);
+        if (signal.aborted) return false;
+        set({ stage: 'Listening to the speech' });
+        transcript = await platform.video.transcribe(uri).catch(() => ({ status: 'failed' as const }));
+      }
+      if (signal.aborted) return false;
+
+      set({ stage: 'Writing the recipe' });
+      const recipe = { ...tidy(d.recipe), source: link };
+      const reply = await askClaude(o, {
+        recipe,
+        earlier: [],
+        request: 'Write the recipe from this cooking video.',
+        attached: stills.map((base64, i) => ({ name: String(i), base64 })),
+        video: { times, transcript, caption },
+        signal,
+      });
+      if (!reply.recipe) throw new Error(uri ? reply.reply : `${reply.reply} Save the video to your phone, then add it here too.`);
+      const used = photosUsed(reply, times.length);
+      const names = uri && used.length ? await platform.video.keepStills(uri, used.map((i) => times[i])) : [];
+      if (signal.aborted) return false;
+      const attached: string[] = times.map(() => '');
+      used.forEach((i, k) => (attached[i] = names[k]));
+      const done = take(recipe, reply, attached, 'Made from a cooking video.', uri ? speechNote(transcript) : '');
+      if (done && uri) platform.video.discard(uri);
+      return done;
+    });
   },
 };
+
+/** Runs one request to Claude at a time, with its errors and Stop button. */
+async function working(run: (o: { apiKey: string; fetch: typeof fetch; baseURL?: string }, signal: AbortSignal) => Promise<boolean | void>): Promise<boolean> {
+  if (state.asking) return false;
+  const controller = (abort = new AbortController());
+  set({ asking: true, error: null });
+  try {
+    const apiKey = await platform.key.get();
+    if (!apiKey) throw new Error('To design recipes with Claude, add your API key in Settings.');
+    return !!(await run({ apiKey, fetch: platform.fetch, baseURL: process.env.EXPO_PUBLIC_CLAUDE_URL }, controller.signal));
+  } catch (e) {
+    if (!controller.signal.aborted) set({ error: e instanceof Error ? e.message : String(e) });
+    return false;
+  } finally {
+    if (abort === controller) {
+      abort = null;
+      set({ asking: false, stage: null });
+    }
+  }
+}
+
+/** Puts Claude's answer into the draft, unless a different one has been opened since. */
+function take(recipe: Recipe, reply: Reply, attached: string[], request: string, note = ''): boolean {
+  const current = state.draft;
+  if (current?.recipe.id !== recipe.id) return false;
+  const out = applyReply(recipe, reply, attached);
+  const lost = out.lostPhotos ? ` ${out.lostPhotos === 1 ? 'One photo no longer has a step' : `${out.lostPhotos} photos no longer have a step`}. Tap Undo to get ${out.lostPhotos === 1 ? 'it' : 'them'} back.` : '';
+  set({
+    draft: {
+      ...current,
+      recipe: out.recipe,
+      revision: current.revision + 1,
+      earlier: [...current.earlier, request].slice(-12),
+      message: '',
+      attached: [],
+      reply: reply.reply + note + lost,
+      undo: reply.recipe ? [...current.undo, tidy(current.recipe)].slice(-10) : current.undo,
+    },
+  });
+  return true;
+}

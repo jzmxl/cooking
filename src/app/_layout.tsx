@@ -15,6 +15,7 @@ export default function Layout() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="recipe/[id]" options={{ title: '' }} />
         <Stack.Screen name="draft" options={{ title: 'Recipe' }} />
+        <Stack.Screen name="video" options={{ title: 'From a video' }} />
         <Stack.Screen name="cook/[id]" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>

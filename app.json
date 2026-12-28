@@ -2,16 +2,19 @@
   "expo": {
     "name": "Recipe Book",
     "slug": "recipe-book",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.recipebook.personal",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Turns the speech in a cooking video into text, on this iPhone, to write the recipe."
       }
     },
     "plugins": [

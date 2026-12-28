@@ -6,7 +6,7 @@ const NUM = `(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+\\s?[${G}]|[${G}]|\\d{1,3}(?:,\\
 const UNITS = 'kg|g|grams?|mg|ml|cl|dl|l|litres?|liters?|oz|ounces?|lbs?|pounds?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|pints?|fl oz';
 const DECIMAL = /^\s*(?:kg|g|grams?|mg|ml|cl|dl|l|litres?|liters?)\b/i;
 
-const LEAD = new RegExp(`^(\\s*)(${NUM})(?:(\\s*(?:-|–|to)\\s*)(${NUM}))?`);
+const LEAD = new RegExp(`^(\\s*(?:(?:about|around|approx\\.?|roughly|~)\\s*)?)(${NUM})(?:(\\s*(?:-|–|to)\\s*)(${NUM}))?`, 'i');
 const SECOND = new RegExp(`^(\\s*(?:${UNITS})\\b\\.?\\s*(?:/\\s*|\\(\\s*(?:about\\s+)?))(${NUM})(?=\\s*(?:${UNITS})\\b)`, 'i');
 
 function parse(s: string): number {

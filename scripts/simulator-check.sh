@@ -5,7 +5,7 @@ APP=app.recipebook.personal
 OUT=build/check
 mkdir -p $OUT
 
-EXPO_PUBLIC_SELF_TEST=1 xcodebuild -workspace ios/RecipeBook.xcworkspace -scheme RecipeBook -configuration Release \
+EXPO_PUBLIC_SELF_TEST=1 EXPO_PUBLIC_CLAUDE_URL=http://localhost:8787 xcodebuild -workspace ios/RecipeBook.xcworkspace -scheme RecipeBook -configuration Release \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim ARCHS=arm64 -quiet
 
 DEVICE=$(xcrun simctl list devices available -j | node -e '
@@ -22,6 +22,8 @@ RESULT="$(xcrun simctl get_app_container "$DEVICE" $APP data)/Documents/self-tes
 for _ in $(seq 60); do [ -s "$RESULT" ] && break; sleep 1; done
 sleep 2
 xcrun simctl io "$DEVICE" screenshot $OUT/home.png
+sleep 10
+xcrun simctl io "$DEVICE" screenshot $OUT/draft.png
 cp "$RESULT" $OUT/ || { echo "The app never finished its self-test."; exit 1; }
 cat "$RESULT"
-node -e 'const r = Object.values(JSON.parse(require("fs").readFileSync(process.argv[1]))); process.exit(r.length === 5 && r.every((x) => x === "ok") ? 0 : 1)' "$RESULT"
+node -e 'const r = Object.values(JSON.parse(require("fs").readFileSync(process.argv[1]))); process.exit(r.length === 6 && r.every((x) => x === "ok") ? 0 : 1)' "$RESULT"

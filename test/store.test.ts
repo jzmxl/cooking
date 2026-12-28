@@ -29,3 +29,10 @@ test('upgrades keep recipes, and a failed upgrade changes nothing', () => {
 test('unused photos', () => {
   assert.deepEqual(unusedPhotos(['a', 'b', 'c', 'd'], [recipe({ cover: 'a', steps: [{ text: '', photo: 'b' }] })], ['c']), ['d']);
 });
+test('recipes saved before links existed still open', () => {
+  const raw = new DatabaseSync(':memory:');
+  const s = openSqlStore(nodeDb(raw));
+  const { source, ...old } = recipe();
+  raw.prepare('INSERT INTO recipes VALUES (?, ?)').run('a', JSON.stringify(old));
+  assert.deepEqual(s.list(), [recipe()]);
+});

@@ -11,6 +11,8 @@ export const RecipeSchema = z.object({
   tags: z.array(z.string()),
   notes: z.string(),
   cover: z.string().nullable(),
+  /** A link to where it came from. Older recipes don't have one. */
+  source: z.string().nullable().default(null),
   favourite: z.boolean(),
   wantToTry: z.boolean(),
   createdAt: z.number(),
@@ -23,7 +25,7 @@ export type Filter = 'all' | 'favourites' | 'try';
 export function emptyRecipe(id: string, now: number): Recipe {
   return {
     id, title: '', description: '', servings: 2, ingredients: [], steps: [], tags: [], notes: '',
-    cover: null, favourite: false, wantToTry: false, createdAt: now, updatedAt: now,
+    cover: null, source: null, favourite: false, wantToTry: false, createdAt: now, updatedAt: now,
   };
 }
 

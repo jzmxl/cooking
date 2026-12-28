@@ -3,7 +3,7 @@ name: Build IPA
 on:
   workflow_dispatch:
   push:
-    paths: [app.json, package-lock.json, .github/workflows/ipa.yml, scripts/simulator-check.sh]
+    paths: [app.json, package-lock.json, 'modules/**', .github/workflows/ipa.yml, scripts/simulator-check.sh]
 permissions: { contents: read }
 concurrency: { group: ipa, cancel-in-progress: true }
 env:

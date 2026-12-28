@@ -10,6 +10,7 @@ import { openDatabaseSync } from 'expo-sqlite';
 import { restoreBackup, writeBackup } from '../core/backup';
 import { Recipe } from '../core/recipe';
 import { openSqlStore, Store } from '../core/store';
+import VideoReader from '../../modules/video-reader';
 import { Platform } from './types';
 
 const KEY = 'anthropic-api-key';
@@ -92,6 +93,34 @@ export const platform: Platform = {
       const names: string[] = [];
       for (const a of result.canceled ? [] : result.assets) names.push(await keep(a.uri));
       return names;
+    },
+  },
+  video: {
+    async pick() {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'] });
+      return result.canceled ? null : result.assets[0].uri;
+    },
+    seconds: (uri) => VideoReader.duration(uri),
+    async stills(uri, times) {
+      const files = (await VideoReader.stills(uri, times, 768)).map((f) => new File(f));
+      try {
+        return await Promise.all(files.map((f) => f.base64()));
+      } finally {
+        files.forEach((f) => f.delete());
+      }
+    },
+    async keepStills(uri, times) {
+      const names: string[] = [];
+      for (const still of await VideoReader.stills(uri, times, MAX_SIDE)) {
+        names.push(await keep(still));
+        new File(still).delete();
+      }
+      return names;
+    },
+    transcribe: (uri) => VideoReader.transcribe(uri),
+    discard(uri) {
+      const file = new File(uri);
+      if (file.exists) file.delete();
     },
   },
   key: {

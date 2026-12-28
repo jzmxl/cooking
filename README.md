@@ -14,6 +14,10 @@ With a free Apple ID, the app stops opening after 7 days until you install it ag
 
 Create an API key in the [Claude Console](https://platform.claude.com/settings/keys) and paste it into the app's Settings. It's billed by use, separately from a Claude subscription. Anthropic keeps requests to the model it uses for 30 days. Everything else works without a key.
 
+## Make a recipe from a TikTok
+
+Tap **New recipe → From a video**. In TikTok, use **Share → Save video** (or a screen recording) and choose that video. Paste the link too if you want it kept on the recipe. A link alone works only when TikTok gives out a caption that holds the whole recipe. Speech is turned into text on the phone, in the phone's own language; the video itself isn't sent anywhere.
+
 ## Work on it
 
 ```sh

@@ -1,10 +1,12 @@
 // Runs on a real iOS simulator in CI, to check the parts that only exist there.
 import { File, Paths } from 'expo-file-system';
+import { router } from 'expo-router';
 import { askClaude } from '../core/claude';
 import { emptyRecipe } from '../core/recipe';
 import { library } from '../ui/library';
 import { platform, restoreBackupFile, writeBackupFile } from './index';
 
+const SERVER = 'http://localhost:8787';
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 export async function selfTest() {
@@ -38,7 +40,7 @@ export async function selfTest() {
     return out.added === 1 && platform.photos.list().includes(recipe.cover!);
   });
   await check('claude', async () => {
-    const reply = await askClaude({ apiKey: 'test', fetch: platform.fetch, baseURL: 'http://localhost:8787', maxRetries: 0 }, recipe, [], 'miso chicken', [{ name: 'x', base64: await platform.photos.base64(recipe.cover!) }]);
+    const reply = await askClaude({ apiKey: 'test', fetch: platform.fetch, baseURL: SERVER, maxRetries: 0 }, { recipe, earlier: [], request: 'miso chicken', attached: [{ name: 'x', base64: await platform.photos.base64(recipe.cover!) }] });
     return reply.recipe?.steps.length === 3;
   });
   await check('keychain', async () => {
@@ -47,6 +49,18 @@ export async function selfTest() {
     await platform.key.set(null);
     return same && (await platform.key.get()) === null;
   });
+  await check('video', async () => {
+    const file = await File.downloadFileAsync(`${SERVER}/video.mp4`, new File(Paths.cache, 'self-test.mp4'));
+    await platform.key.set('test');
+    library.start();
+    const done = await library.fromVideo(file.uri, 'https://example.com/v');
+    await platform.key.set(null);
+    const made = library.openDraft()?.recipe;
+    if (!done) throw new Error(library.lastError() ?? 'no draft');
+    return made?.source === 'https://example.com/v' && platform.photos.list().includes(made.steps[1].photo ?? '') && !file.exists;
+  });
   library.mark(recipe.id, { favourite: true });
   await new File(Paths.document, 'self-test.json').write(JSON.stringify(results, null, 1));
+  // Leaves the written recipe on screen for the script's second picture.
+  setTimeout(() => router.push('/draft'), 8000);
 }

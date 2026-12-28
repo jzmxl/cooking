@@ -27,6 +27,7 @@ export default function DraftScreen() {
           <View style={{ gap: 6, paddingVertical: 8 }}>
             <T kind="title">What are we cooking?</T>
             <T kind="small">Tell Claude your idea or add photos in the box below. To write it yourself, just fill this in.</T>
+            <Button label="From a video" icon="videocam-outline" look="pale" disabled={asking} onPress={() => router.push('/video')} style={{ marginTop: 8 }} />
           </View>
         )}
         <View key={draft.revision} style={{ gap: 20, opacity: asking ? 0.5 : 1 }} pointerEvents={asking ? 'none' : 'auto'}>
