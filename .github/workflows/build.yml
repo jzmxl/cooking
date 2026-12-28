@@ -16,7 +16,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: which xcodegen || brew install --quiet xcodegen
+      - name: Project tool
+        run: curl -fsSL -o /tmp/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q /tmp/x.zip -d /tmp && echo "/tmp/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Build the .ipa
         run: |
           set -o pipefail
@@ -36,21 +37,12 @@ jobs:
     strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-26-intel] } }
     steps:
       - uses: actions/checkout@v4
-      - run: which xcodegen || brew install --quiet xcodegen
-      - name: Read the test videos
-        run: |
-          mkdir -p out && sysctl -n hw.ncpu && cd App && xcodegen --quiet
-          xcodebuild -project Cookalong.xcodeproj -scheme ReadVideo -configuration Release -destination 'platform=macOS' -derivedDataPath mac CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES build 2>&1 | grep -E "error:|BUILD" | sort -u
-          T=$PWD/mac/Build/Products/Release/ReadVideo; cd ..
-          for k in 1 2 3; do echo "== try $k"; date; perl -e 'alarm 300; exec @ARGV' "$T" Tools/samples/text-only.mp4 2>&1; date; done | tee out/read-text.txt
-          for n in pasta american desi messy brownies baking; do
-            say -r 188 -f Tools/spoken/$n.txt -o out/$n.aiff && perl -e 'alarm 200; exec @ARGV' "$T" out/$n.aiff > out/read-$n.txt 2>&1; rm -f out/$n.aiff
-          done
-          grep -c "Creamy tomato orzo" out/read-text.txt
+      - name: Project tool
+        run: curl -fsSL -o /tmp/x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q /tmp/x.zip -d /tmp && echo "/tmp/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Pictures from a simulated iPhone
-        if: always()
         run: |
-          cd App && xcodebuild -project Cookalong.xcodeproj -scheme Cookalong -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+          set -o pipefail
+          mkdir -p out && cd App && xcodegen --quiet && xcodebuild -project Cookalong.xcodeproj -scheme Cookalong -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u; cd ..
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for v in json.load(sys.stdin)['devices'].values() for x in v if 'Pro Max' in x['name']];print(d[-1]['udid'])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b > /dev/null
@@ -62,6 +54,17 @@ jobs:
           xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo import "$PWD/Tools/samples/text-only.mp4" > /dev/null; sleep 120
           xcrun simctl io "$ID" screenshot out/import.png 2> /dev/null
           cd out && for f in *.png; do sips -Z 1100 "$f" > /dev/null; done
+      - name: Read the test videos
+        if: always()
+        run: |
+          mkdir -p out && sysctl -n hw.ncpu && cd App && xcodegen --quiet
+          xcodebuild -project Cookalong.xcodeproj -scheme ReadVideo -configuration Release -destination 'platform=macOS' -derivedDataPath mac CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES build 2>&1 | grep -E "error:|BUILD" | sort -u
+          T=$PWD/mac/Build/Products/Release/ReadVideo; cd ..
+          for k in 1 2 3; do echo "== try $k"; date; perl -e 'alarm 300; exec @ARGV' "$T" Tools/samples/text-only.mp4 2>&1; date; done | tee out/read-text.txt
+          for n in pasta american desi messy brownies baking; do
+            say -r 188 -f Tools/spoken/$n.txt -o out/$n.aiff && perl -e 'alarm 200; exec @ARGV' "$T" out/$n.aiff > out/read-$n.txt 2>&1; rm -f out/$n.aiff
+          done
+          grep -c "Creamy tomato orzo" out/read-text.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "check-${{ matrix.mac }}", path: "out/*.*", retention-days: 5 }

@@ -82,7 +82,10 @@ struct Saved: Codable, Identifiable, Equatable, Hashable {
 
     func backup() throws -> Data {
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
-        return try e.encode(Backup(recipes: all.map { var s = $0; s.video = nil; return s }, pictures: Dictionary(uniqueKeysWithValues: all.compactMap { s in (try? Data(contentsOf: pictureFile(s.id))).map { (s.id.uuidString, $0) } })))
+        var pictures: [String: Data] = [:]
+        for s in all { pictures[s.id.uuidString] = try? Data(contentsOf: pictureFile(s.id)) }
+        let recipes = all.map { s in var s = s; s.video = nil; return s }
+        return try e.encode(Backup(app: "Cookalong", version: 1, made: Date(), recipes: recipes, pictures: pictures))
     }
     /// Adds what's missing. A recipe already on the phone is never replaced.
     func restore(_ data: Data) throws -> (added: Int, already: Int) {
@@ -96,7 +99,14 @@ struct Saved: Codable, Identifiable, Equatable, Hashable {
         if !new.isEmpty { save() }
         return (new.count, b.recipes.count - new.count)
     }
-    struct Backup: Codable { var app = "Cookalong", version = 1, made = Date(), recipes: [Saved], pictures: [String: Data] }
+    struct Backup: Codable {
+        var app: String
+        var version: Int
+        var made: Date
+        var recipes: [Saved]
+        /// Small pictures, by recipe id.
+        var pictures: [String: Data]
+    }
 
     private func pictureFile(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".jpg") }
     private func fit(_ i: CGImage, _ side: CGFloat) -> CGSize {
