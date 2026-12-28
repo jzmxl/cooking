@@ -51,8 +51,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.cookalong.share
         TARGETED_DEVICE_FAMILY: "1,2"
-        # Needed to open the app with the link.
-        APPLICATION_EXTENSION_API_ONLY: "NO"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
     info:
       path: Share/Info.plist
       properties:

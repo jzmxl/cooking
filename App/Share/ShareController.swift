@@ -43,10 +43,21 @@ final class ShareController: UIViewController {
         return items.compactMap { $0.attributedContentText?.string }.lazy.compactMap { TikTok.link(in: $0) }.first
     }
 
+    /// Apple gives share buttons no official way to open their app, so this finds the running application and asks it by name.
     private func open(_ url: URL) async -> Bool {
+        typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, (@convention(block) (Bool) -> Void)?) -> Void
+        let name = NSSelectorFromString("openURL:options:completionHandler:")
         var next: UIResponder? = self
         while let r = next {
-            if let app = r as? UIApplication { return await app.open(url) }
+            if r is UIApplication, r.responds(to: name), let method = r.method(for: name) {
+                return await withCheckedContinuation { c in
+                    var answered = false
+                    let answer: (Bool) -> Void = { ok in if !answered { answered = true; c.resume(returning: ok) } }
+                    unsafeBitCast(method, to: Open.self)(r, name, url as NSURL, [:], { ok in DispatchQueue.main.async { answer(ok) } })
+                    // No answer counts as a no, so the link still gets copied.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { answer(false) }
+                }
+            }
             next = r.next
         }
         return false
