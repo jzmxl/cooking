@@ -1,0 +1,37 @@
+# Cookalong: design
+
+Status: approved in chat on 28 Dec 2026 (look B, the cook-along; iPhone app; on-device engine).
+
+## Intent
+Save a cooking video from TikTok, give it to the app, and get a neat written recipe you can cook from one step at a time.
+
+## Goals
+- Works on the phone: no web API, no account, no cloud AI, no running cost.
+- Handles three kinds of video: someone talking, text on screen with music, and a recipe in the caption.
+- Look B: dark, amber, one big step per screen, "You need" line, step timers.
+- Never invents an amount. Anything unclear is marked "check this" and can be edited.
+
+## Non-goals
+- Fetching videos from a TikTok link (unreliable). The user saves the video first.
+- Languages other than English.
+- Keeping the video, or playing it beside the steps (that was look C).
+
+## Approaches considered
+1. **iPhone app, Apple's built-in speech and text readers, plus our own rules engine (picked).** Free and offline. Rules are less clever than a large model.
+2. Web page on Home Assistant. Needs the home server to do speech recognition, so it is slow and needs hardware left on.
+3. A language model bundled in the app. Handles rambling better, but it is AI, which was ruled out, and adds gigabytes.
+
+## Parts
+- `Engine/` RecipeEngine, a plain Swift package with no Apple-only code, tested on Linux. Takes timed speech, timed screen text and a caption; returns a Recipe.
+- `App/` SwiftUI app: `VideoReader` (AVFoundation, Speech, Vision), `Store` (JSON on the phone), screens.
+- `.github/workflows/build.yml` tests the engine, runs a made-up video through the real readers, takes screenshots, and releases an unsigned .ipa.
+
+## Rules that matter
+- When sources disagree: caption beats screen text, which beats speech. A real disagreement on an amount is flagged.
+- Food with no amount is kept and flagged, except things people never measure (salt, pepper, oil for frying, water).
+- Steps come from cooking actions in speech, or a method in the caption. With neither, they come from the order text appears on screen, and the recipe says so.
+- A range ("10 to 12 minutes") sets the timer to the lower end, so you check early.
+- Timers keep running when you change step, and notify you if the app is closed.
+
+## Builder's calls
+Name "Cookalong"; iOS 26 or later (the user's phone is on 27) for the newer speech tools, falling back to the older on-device recogniser.
