@@ -135,3 +135,8 @@ extension Samples {
         ("vlog", VideoNotes(speech: say("Come with me to try the new burger place in town. We ordered the double cheeseburger and the loaded fries, it was about twenty pounds. The chicken was a bit dry but the milkshake was unreal. I'd give it a seven out of ten."))),
     ]
 }
+
+/// Word for word what Apple's reader made of a spoken test video, run-on sentences and mishearings included.
+extension Samples {
+    static let realReader = say("You need to try this garlic butter, chicken pasta so first of all I'm gonna slice up two chicken breasts and seasoned them with salt pepper and a teaspoon of paprika then heat a tablespoon of olive oil in a pan and fry the chicken for about six minutes until it's golden take the chicken out and set it aside now in the same pan we are going to add 50 g of butter and four cloves of garlic. Just let that cook for a minute. It smells unreal pour in 200 mils of double cream and a handful of Parmesan. Give it a stir and let it simmer for 3 to 4 minutes meanwhile, book 250 g of pen according to the packet then add the pasta and the chicken back into the sauce. Mix it all together and serve with some fresh parsley.")
+}

@@ -24,13 +24,17 @@ enum Titles {
     }
 
     static func fromSpeech(_ low: String) -> String? {
-        for (n, p) in ["(?:need to try|have to try|got to try|gotta try|should try) (?:this|these|my) ([a-z' -]{4,60})",
+        for (n, p) in ["(?:need to try|have to try|got to try|gotta try|should try) (?:this|these|my) ([a-z', -]{4,60})",
                   "(?:this is|these are) (?:the|my|a|some of the) ([a-z' -]{4,50}?)(?: ever\\b| you|[.,!]|$)", "(?:how to make|how i make|show you how to make|we'?re making|i'?m making|we are making|i am making|going to be making|gonna be making|let'?s make|going to make|gonna make|recipe for|welcome to my)\\s+([a-z' -]{4,60})",
                   "(?:^|\\bthis |\\bthese |\\bthe best |\\beasy )([a-z' -]{4,45}?) (?:recipe|is so|are so|is going to|are going to|is the|are the|is ready in|are|is)\\b"].enumerated() {
             guard let r = low.range(of: p, options: .regularExpression), let re = try? NSRegularExpression(pattern: p),
                   let m = re.firstMatch(in: low, range: NSRange(r, in: low)), let g = Range(m.range(at: 1), in: low) else { continue }
             var s = String(low[g])
             if let cut = s.range(of: "\\b(that|which|in under|in just|in about|for dinner|for lunch|for the|and it|and they|because|so|today|ever|using|if|when|with only|with just|you|i|we|and then|on a|it|is|are|as|to|at)\\b", options: .regularExpression), cut.lowerBound > s.startIndex { s = String(s[..<cut.lowerBound]) }
+            // "garlic butter, chicken pasta": a stray comma, but stop once there is a dish.
+            var kept: [String] = []
+            for bit in s.split(separator: ",") { kept.append(String(bit).trimmed); if tokens(String(bit)).contains(where: { $0.isAny(dishes) }) { break } }
+            s = kept.joined(separator: " ")
             s = s.trimmed.replacingOccurrences(of: "(?i)^(a|an|some|the|my|this|these|your|our|really|super|very|quick|proper) +", with: "", options: .regularExpression)
             s = s.replacingOccurrences(of: "\\s(and|with|or|of|in)$", with: "", options: .regularExpression)
             if n == 1 || n == 3 { guard tokens(s).contains(where: { $0.isAny(dishes) }) else { continue } }

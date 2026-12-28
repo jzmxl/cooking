@@ -37,6 +37,13 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(r.steps.contains { $0.text.lowercased().contains("follow") || $0.text.contains("guys") })
         XCTAssertNotNil(r.ingredients.first { $0.name.contains("parsley") }?.check)
     }
+    func testRealReaderOutput() {
+        let r = read(Samples.realReader)
+        XCTAssertEqual(r.title, "Garlic butter chicken pasta"); XCTAssertEqual(amount(r, "cream"), "200 ml"); XCTAssertEqual(amount(r, "penne"), "250 g"); XCTAssertEqual(r.ingredients.count, 11)
+        has(r, "season them with"); has(r, "Pour in 200 ml of double cream"); has(r, "cook 250 g of penne"); has(r, "simmer for 3 to 4 minutes"); has(r, "n the same pan, add 50 g of butter")
+        let n = RecipeEngine.read(VideoNotes(screen: [ScreenFrame(time: 0, lines: [ScreenLine("0g e"), ScreenLine("50g butter", y: 0.8), ScreenLine("2 eggs", y: 0.2)])]))
+        XCTAssertEqual(n.ingredients.map(\.line).sorted(), ["2 eggs", "50 g butter"])
+    }
     func testNoPunctuation() {
         let r = read(Samples.curry)
         XCTAssertGreaterThanOrEqual(r.steps.count, 8)

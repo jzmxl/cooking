@@ -135,12 +135,15 @@ enum VideoReader {
     }
 
     private static func collect(_ text: AttributedString, _ whole: CMTimeRange, _ all: inout [TimedText]) {
+        var fresh = true
         for run in text.runs {
             let s = String(text[run.range].characters)
             let range = run.audioTimeRange ?? whole
-            // Full stops and word endings come as their own bits: keep them on the word.
-            if let first = s.first, !first.isWhitespace, !first.isLetter, !first.isNumber, !all.isEmpty { all[all.count - 1].text += s }
+            // "200" can arrive as "2" and "00", and full stops arrive alone: only a real space starts a new word.
+            if !fresh, let last = all.last, !(last.text.last?.isWhitespace ?? false), !(s.first?.isWhitespace ?? false) { all[all.count - 1].text += s; all[all.count - 1].end = range.end.seconds }
+            else if s.allSatisfy(\.isWhitespace) { if !all.isEmpty { all[all.count - 1].text += " " } }
             else { all.append(TimedText(s, start: range.start.seconds, end: range.end.seconds)) }
+            fresh = false
         }
     }
 
