@@ -12,7 +12,6 @@ Save a cooking video from TikTok, give it to the app, and get a neat written rec
 - Never invents an amount. Anything unclear is marked "check this" and can be edited.
 
 ## Non-goals
-- Fetching videos from a TikTok link (unreliable). The user saves the video first.
 - Languages other than English.
 
 ## Approaches considered
@@ -36,6 +35,11 @@ Save a cooking video from TikTok, give it to the app, and get a neat written rec
 - Servings: tap 2, 4 or 6 and every amount changes, in the steps as well. Times stay as the video said. Cups can show as grams, marked "about".
 - "Show me this bit": a button on each step that plays that part of the video on a loop. The video is kept with the recipe and can be removed.
 - Backup: one file of recipes and pictures, without videos. Restoring adds and never replaces.
+
+## Added 28 Dec 2026: TikTok links (asked for in chat)
+- Share a TikTok to Cookalong, or paste its link: the app fetches the video and fills in the caption, ready for "Make the recipe".
+- It reads TikTok's ordinary web page from the phone. There's no official way to do this, so TikTok can break it at any time. Saving the video by hand always stays, and every failure points to it.
+- The share button hands the link to the app by opening it. If iOS refuses, it copies the link instead. No shared storage, so it signs with any certificate that allows extensions.
 
 ## Builder's calls
 Name "Cookalong"; iOS 26 or later (the user's phone is on 27) for the newer speech tools, falling back to the older on-device recogniser.

@@ -16,6 +16,8 @@ struct AddView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     var start: URL?
+    /// A TikTok link to fetch straight away.
+    var link: URL?
     var finished: (UUID) -> Void
 
     @State private var video: URL?
@@ -23,6 +25,7 @@ struct AddView: View {
     @State private var picked: PhotosPickerItem?
     @State private var fetching = false
     @State private var files = false
+    @State private var getting: Task<Void, Never>?
     @State private var caption = ""
     @State private var progress: VideoReader.Progress?
     @State private var work: Task<Void, Never>?
@@ -54,8 +57,9 @@ struct AddView: View {
                 fetching = false; picked = nil
             }
         }
-        .onAppear { if let start, video == nil { use(start) } }
-        .onDisappear { work?.cancel(); if let video { try? FileManager.default.removeItem(at: video) } }
+        .onAppear { if let start, video == nil { use(start) } else if let link, video == nil, getting == nil { fetch(link) } }
+        .onChange(of: caption) { _, t in if TikTok.isOnlyLink(t), let l = TikTok.link(in: t) { caption = ""; fetch(l) } }
+        .onDisappear { getting?.cancel(); work?.cancel(); if let video { try? FileManager.default.removeItem(at: video) } }
     }
 
     private var form: some View {
@@ -63,7 +67,15 @@ struct AddView: View {
             VStack(alignment: .leading, spacing: 22) {
                 if let nothing { sorry(nothing) }
                 if let trouble { Text(trouble).foregroundStyle(Look.amber) }
-                if video != nil {
+                if getting != nil {
+                    HStack(spacing: 14) {
+                        ProgressView().tint(Look.amber)
+                        Text("Getting the video and caption from TikTok").foregroundStyle(Look.text)
+                        Spacer()
+                        Button("Stop") { getting?.cancel(); getting = nil }.frame(minHeight: 44)
+                    }
+                    .padding(16).background(Look.raised, in: .rect(cornerRadius: 14))
+                } else if video != nil {
                     HStack(spacing: 14) {
                         ZStack { Look.raised; if let picture { Image(uiImage: picture).resizable().scaledToFill() } }
                             .frame(width: 78, height: 104).clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
@@ -73,6 +85,18 @@ struct AddView: View {
                         }
                     }
                 } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("TikTok link").font(.headline).foregroundStyle(Look.text)
+                            Spacer()
+                            PasteButton(payloadType: String.self) { s in
+                                let l = s.lazy.compactMap { TikTok.link(in: $0) }.first
+                                Task { @MainActor in if let l { fetch(l) } else { trouble = "That isn't a TikTok link. In TikTok, tap Share, then Copy link." } }
+                            }
+                            .labelStyle(.titleOnly).buttonBorderShape(.capsule)
+                        }
+                        Text("Gets the video and its caption for you.").font(.subheadline).foregroundStyle(Look.soft)
+                    }
                     VStack(spacing: 12) {
                         PhotosPicker(selection: $picked, matching: .videos, preferredItemEncoding: .current) {
                             if fetching { ProgressView().tint(Look.onAmber) } else { Label("Choose from Photos", systemImage: "photo.on.rectangle") }
@@ -97,7 +121,7 @@ struct AddView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            if video != nil || !written.isEmpty {
+            if getting == nil, video != nil || !written.isEmpty {
                 Button(video == nil ? "Make the recipe from the caption" : "Make the recipe") { typing = false; make() }
                     .buttonStyle(AmberButton()).padding(.horizontal, 20).padding(.vertical, 10).background(Look.night)
             }
@@ -111,6 +135,24 @@ struct AddView: View {
                  : "There were words, but no ingredients or cooking steps among them. If the recipe is in the caption, paste it below and try again.").foregroundStyle(Look.soft)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.raised, in: .rect(cornerRadius: 14))
+    }
+
+    private func fetch(_ link: URL) {
+        getting?.cancel()
+        trouble = nil; nothing = nil; typing = false
+        getting = Task {
+            do {
+                let r = try await TikTokFetch.get(link)
+                if Task.isCancelled { if let v = r.video { try? FileManager.default.removeItem(at: v) }; return }
+                if let v = r.video { use(v) }
+                if !r.caption.isEmpty { caption = r.caption }
+                trouble = r.trouble
+            } catch {
+                if Task.isCancelled || error is CancellationError { return }
+                trouble = error.localizedDescription
+            }
+            getting = nil
+        }
     }
 
     private func use(_ url: URL) {

@@ -1,7 +1,7 @@
 import RecipeEngine
 import SwiftUI
 
-struct Incoming: Identifiable { let id = UUID(); var url: URL? }
+struct Incoming: Identifiable { let id = UUID(); var url: URL?; var link: URL? }
 
 struct HomeView: View {
     @Environment(Store.self) private var store
@@ -39,8 +39,13 @@ struct HomeView: View {
                         .buttonStyle(AmberButton()).padding(.horizontal, 20).padding(.vertical, 10).background(Look.night)
                 }
         }
-        .sheet(item: $adding) { i in AddView(start: i.url) { id in adding = nil; path = [id] } }
+        .sheet(item: $adding) { i in AddView(start: i.url, link: i.link) { id in adding = nil; path = [id] } }
         .onOpenURL { url in
+            if url.scheme == "cookalong" {
+                let said = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "link" }?.value
+                if let link = said.flatMap({ TikTok.link(in: $0) }) { adding = Incoming(link: link) }
+                return
+            }
             guard url.isFileURL else { return }
             if let copy = try? AddView.keep(url) { adding = Incoming(url: copy) } else { fileTrouble = true }
         }
@@ -97,9 +102,9 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 26) {
                 Text("Turn a cooking video into a recipe you can follow.").font(.title.weight(.semibold)).foregroundStyle(Look.text)
                 VStack(alignment: .leading, spacing: 18) {
-                    how("square.and.arrow.down", "Save the video", "In TikTok, tap Share, then Save video.")
-                    how("doc.on.doc", "Copy the caption", "Only if the recipe is written there. It gives the best results.")
-                    how("plus", "Add it here", "Your iPhone listens, reads the text on screen and writes the steps.")
+                    how("square.and.arrow.up", "Share it from TikTok", "Tap Share, then More, then Cookalong. It gets the video and the caption.")
+                    how("text.viewfinder", "Make the recipe", "Your iPhone listens, reads the text on screen and writes the steps.")
+                    how("square.and.arrow.down", "If a link doesn't work", "Save the video from TikTok, then add it here from Photos.")
                 }
                 Text("Videos are read on your iPhone and never uploaded.").font(.subheadline).foregroundStyle(Look.soft)
             }
