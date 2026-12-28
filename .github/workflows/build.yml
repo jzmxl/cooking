@@ -36,7 +36,7 @@ jobs:
           which ffmpeg || brew install --quiet ffmpeg
           say -v Daniel -r 185 -f Tools/spoken.txt -o out/voice.aiff || say -f Tools/spoken.txt -o out/voice.aiff
           ffmpeg -y -loglevel error -f lavfi -i color=c=0x335544:s=720x1280:r=24 -i out/voice.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac out/spoken.mp4
-          perl -e 'alarm 240; exec @ARGV' "$T" out/spoken.mp4 2>&1 | tee out/read-spoken.txt
+          perl -e 'alarm 400; exec @ARGV' "$T" out/spoken.mp4 2>&1 | tee out/read-spoken.txt
           perl -e 'alarm 240; exec @ARGV' "$T" Tools/samples/text-only.mp4 2>&1 | tee out/read-text.txt
       - name: Pictures from a simulated iPhone
         run: |
@@ -50,7 +50,7 @@ jobs:
             xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo $s > /dev/null; sleep 5
             xcrun simctl io "$ID" screenshot "out/$s.png" 2> /dev/null
           done
-          xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo import "$PWD/Tools/samples/text-only.mp4" > /dev/null; sleep 60
+          xcrun simctl launch --terminate-running-process "$ID" uk.co.jzmxl.cookalong -demo import "$PWD/Tools/samples/text-only.mp4" > /dev/null; sleep 100
           xcrun simctl io "$ID" screenshot out/import.png 2> /dev/null
           cd out && for f in *.png; do sips -Z 1100 "$f" > /dev/null; done
       - uses: actions/upload-artifact@v4

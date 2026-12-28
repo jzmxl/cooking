@@ -16,6 +16,8 @@ import UserNotifications
         func left(_ now: Date = .now) -> Int { pausedAt ?? max(0, Int(ends.timeIntervalSince(now).rounded(.up))) }
     }
     private(set) var running: [Running] = []
+    /// Set for the test pictures, so the question about notifications doesn't cover them.
+    var quiet = false
     private var ticking: Task<Void, Never>?
 
     func timer(_ id: UUID) -> Running? { running.first { $0.id == id } }
@@ -64,7 +66,7 @@ import UserNotifications
 
     private func remind(_ r: Running) {
         let wait = r.ends.timeIntervalSinceNow
-        guard wait > 1 else { return }
+        guard wait > 1, !quiet else { return }
         Task {
             let centre = UNUserNotificationCenter.current()
             guard (try? await centre.requestAuthorization(options: [.alert, .sound])) == true else { return }

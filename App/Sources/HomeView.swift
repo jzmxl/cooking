@@ -39,7 +39,7 @@ struct HomeView: View {
             if let p = store.problem { Text(p).foregroundStyle(Look.amber).listRowBackground(Look.night) }
             ForEach(shown) { s in
                 NavigationLink(value: s.id) { row(s) }
-                    .listRowBackground(Look.night).listRowSeparatorTint(Look.line)
+                    .listRowBackground(Look.night).listRowSeparatorTint(Look.line).listRowSeparator(s.id == shown.first?.id ? .hidden : .automatic, edges: .top)
             }
             if shown.isEmpty { Text("No recipes match “\(search)”.").foregroundStyle(Look.soft).listRowBackground(Look.night) }
         }

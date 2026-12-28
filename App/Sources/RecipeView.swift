@@ -83,7 +83,7 @@ struct RecipeView: View {
             Button { if !ticked.insert(i.id).inserted { ticked.remove(i.id) } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Image(systemName: ticked.contains(i.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(ticked.contains(i.id) ? Look.amber : Look.soft)
-                    Text(i.name).foregroundStyle(ticked.contains(i.id) ? Look.soft : Look.text).multilineTextAlignment(.leading)
+                    Text(capital(i.name)).foregroundStyle(ticked.contains(i.id) ? Look.soft : Look.text).multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
                     if i.check == nil || !i.amount.isEmpty { Text(i.amount).foregroundStyle(Look.text).fontWeight(.medium).multilineTextAlignment(.trailing) }
                 }
@@ -118,7 +118,7 @@ struct FixView: View {
     @FocusState private var typing: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(item.name.prefix(1).uppercased() + item.name.dropFirst()).font(.title2.weight(.semibold)).foregroundStyle(Look.text)
+            Text(capital(item.name)).font(.title2.weight(.semibold)).foregroundStyle(Look.text)
             Text(item.check ?? "").foregroundStyle(Look.soft)
             TextField("Amount, such as 200 g", text: $amount).font(.title3).focused($typing).submitLabel(.done).onSubmit(save)
                 .padding(14).background(Look.raised, in: .rect(cornerRadius: 14))

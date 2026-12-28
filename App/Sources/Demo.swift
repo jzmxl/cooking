@@ -42,6 +42,7 @@ struct DemoScreen: View {
         }
     }
     private func start(_ n: Int) {
+        kitchen.quiet = true
         let r = store.all[0].recipe
         if let t = r.steps[n].timers.first { kitchen.start(t.id, seconds: t.seconds, label: r.steps[n].text, step: n, recipe: r.id) }
     }
@@ -58,7 +59,7 @@ struct ImportCheck: View {
             Text(said).task {
                 let a = ProcessInfo.processInfo.arguments
                 do {
-                    let r = try await VideoReader.read(URL(fileURLWithPath: a[a.firstIndex(of: "import")! + 1]), caption: "") { _ in }
+                    let r = try await VideoReader.read(URL(fileURLWithPath: a[a.firstIndex(of: "import")! + 1]), caption: "") { p in Task { @MainActor in said = "\(p.stage) \(Int(p.part * 100))%" } }
                     let s = Saved(recipe: RecipeEngine.read(r.notes)); store.add(s, picture: r.picture); done = s.id
                 } catch { said = error.localizedDescription }
             }

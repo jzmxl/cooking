@@ -36,13 +36,14 @@ enum VideoReader {
     }
 
     enum Trouble: LocalizedError {
-        case notAVideo, tooLong, noSound, noSpeechReader, notAllowed
+        case notAVideo, tooLong, noSound, noSpeechReader, notAllowed, stuck
         var errorDescription: String? {
             switch self {
             case .notAVideo: "That file couldn't be opened as a video."
             case .tooLong: "That video is over an hour long. Trim it to the recipe and try again."
             case .noSound: "The sound in that video couldn't be read."
             case .noSpeechReader: "This device doesn't have Apple's on-device speech reader."
+            case .stuck: "The speech reader took too long to answer."
             case .notAllowed: "Speech recognition is switched off for Cookalong in Settings."
             }
         }
@@ -70,44 +71,105 @@ enum VideoReader {
         if reader.status == .failed { throw reader.error ?? Trouble.noSound }
     }
 
+    /// Tries Apple's best reader first, then the dictation one, then the oldest. All three run on the device.
     private static func listen(_ url: URL, length: Double, report: @escaping Report) async throws -> [TimedText] {
         let wanted = Locale.current.language.languageCode?.identifier == "en" ? Locale.current : Locale(identifier: "en_GB")
+        let american = Locale(identifier: "en_US")
+        let limit = max(120, length * 3)
         if SpeechTranscriber.isAvailable {
-            var found = await SpeechTranscriber.supportedLocale(equivalentTo: wanted)
-            if found == nil { found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en_US")) }
-            if let locale = found {
-                let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
-                // Apple's English speech pack is fetched by the system once, then stays on the phone.
-                if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                    report(Progress(stage: .fetching, part: 0))
-                    try await request.downloadAndInstall()
-                    report(Progress(stage: .listening, part: 0))
-                }
-                let words = Task { () throws -> [TimedText] in
-                    var all: [TimedText] = []
-                    for try await result in transcriber.results where result.isFinal {
-                        for run in result.text.runs {
-                            let s = String(result.text[run.range].characters)
-                            let range = run.audioTimeRange ?? result.range
-                            // Full stops and word endings come as their own bits: keep them on the word.
-                            if let first = s.first, !first.isWhitespace, !all.isEmpty, !first.isLetter, !first.isNumber { all[all.count - 1].text += s } else { all.append(TimedText(s, start: range.start.seconds, end: range.end.seconds)) }
-                        }
-                        report(Progress(stage: .listening, part: min(1, result.range.end.seconds / length)))
+            var locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted)
+            if locale == nil { locale = await SpeechTranscriber.supportedLocale(equivalentTo: american) }
+            if let locale {
+                note("newest reader, \(locale.identifier)")
+                let reader = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
+                try await fetch(reader, report)
+                return try await giving(limit) {
+                    try await run(url, reader) {
+                        var all: [TimedText] = []
+                        for try await r in reader.results { collect(r.text, r.range, &all); report(Progress(stage: .listening, part: min(1, r.range.end.seconds / length))) }
+                        return all
                     }
-                    return all
                 }
-                let analyzer = SpeechAnalyzer(modules: [transcriber])
-                do {
-                    try await withTaskCancellationHandler {
-                        if let last = try await analyzer.analyzeSequence(from: AVAudioFile(forReading: url)) { try await analyzer.finalizeAndFinish(through: last) }
-                        else { await analyzer.cancelAndFinishNow() }
-                    } onCancel: { words.cancel() }
-                } catch { words.cancel(); throw error }
-                return try await words.value
             }
         }
-        return try await listenTheOldWay(url, locale: wanted)
+        var locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted)
+        if locale == nil { locale = await DictationTranscriber.supportedLocale(equivalentTo: american) }
+        if let locale {
+            note("dictation reader, \(locale.identifier)")
+            let reader = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [], attributeOptions: [.audioTimeRange])
+            try await fetch(reader, report)
+            return try await giving(limit) {
+                try await run(url, reader) {
+                    var all: [TimedText] = []
+                    for try await r in reader.results { collect(r.text, r.range, &all); report(Progress(stage: .listening, part: min(1, r.range.end.seconds / length))) }
+                    return all
+                }
+            }
+        }
+        note("oldest reader")
+        return try await giving(limit) { try await listenTheOldWay(url, locale: wanted) }
     }
+
+    /// Apple's English speech pack is fetched by the system once, then stays on the phone.
+    private static func fetch(_ reader: any SpeechModule, _ report: @escaping Report) async throws {
+        guard let request = try await AssetInventory.assetInstallationRequest(supporting: [reader]) else { return }
+        note("fetching speech pack")
+        report(Progress(stage: .fetching, part: 0))
+        let watch = Task { while !Task.isCancelled { try await Task.sleep(for: .seconds(0.5)); report(Progress(stage: .fetching, part: request.progress.fractionCompleted)) } }
+        defer { watch.cancel() }
+        try await giving(600) { try await request.downloadAndInstall() }
+        note("speech pack ready")
+        report(Progress(stage: .listening, part: 0))
+    }
+
+    private static func run(_ url: URL, _ reader: any SpeechModule, _ gather: @escaping () async throws -> [TimedText]) async throws -> [TimedText] {
+        let words = Task { try await gather() }
+        let analyzer = SpeechAnalyzer(modules: [reader])
+        do {
+            return try await withTaskCancellationHandler {
+                if let last = try await analyzer.analyzeSequence(from: AVAudioFile(forReading: url)) { try await analyzer.finalizeAndFinish(through: last) }
+                else { await analyzer.cancelAndFinishNow() }
+                return try await words.value
+            } onCancel: { words.cancel() }
+        } catch { words.cancel(); await analyzer.cancelAndFinishNow(); throw error }
+    }
+
+    private static func collect(_ text: AttributedString, _ whole: CMTimeRange, _ all: inout [TimedText]) {
+        for run in text.runs {
+            let s = String(text[run.range].characters)
+            let range = run.audioTimeRange ?? whole
+            // Full stops and word endings come as their own bits: keep them on the word.
+            if let first = s.first, !first.isWhitespace, !first.isLetter, !first.isNumber, !all.isEmpty { all[all.count - 1].text += s }
+            else { all.append(TimedText(s, start: range.start.seconds, end: range.end.seconds)) }
+        }
+    }
+
+    /// Stops waiting after a while, so the app can carry on with the text it can see.
+    private static func giving<T>(_ seconds: Double, _ work: @escaping () async throws -> T) async throws -> T {
+        let once = Once<T>()
+        let task = Task { do { once.finish(.success(try await work())) } catch { once.finish(.failure(error)) } }
+        let alarm = Task { try await Task.sleep(for: .seconds(seconds)); once.finish(.failure(Trouble.stuck)); task.cancel() }
+        defer { alarm.cancel() }
+        return try await withTaskCancellationHandler { try await withCheckedThrowingContinuation { once.wait($0) } }
+            onCancel: { task.cancel(); once.finish(.failure(CancellationError())) }
+    }
+
+    /// The first answer wins, whoever gives it.
+    private final class Once<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waiting: CheckedContinuation<T, Error>?, answer: Swift.Result<T, Error>?
+        func wait(_ c: CheckedContinuation<T, Error>) {
+            lock.lock(); let a = answer; if a == nil { waiting = c }; lock.unlock()
+            if let a { c.resume(with: a) }
+        }
+        func finish(_ r: Swift.Result<T, Error>) {
+            lock.lock(); guard answer == nil else { lock.unlock(); return }
+            answer = r; let c = waiting; waiting = nil; lock.unlock()
+            c?.resume(with: r)
+        }
+    }
+
+    private static func note(_ s: String) { if ProcessInfo.processInfo.environment["COOKALONG_LOG"] != nil { FileHandle.standardError.write(Data("[\(Date().formatted(date: .omitted, time: .standard))] \(s)\n".utf8)) } }
 
     /// For devices without the newer reader. Still on the device: nothing is sent to Apple.
     private static func listenTheOldWay(_ url: URL, locale: Locale) async throws -> [TimedText] {

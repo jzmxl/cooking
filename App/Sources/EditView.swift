@@ -6,6 +6,7 @@ struct EditView: View {
     @Environment(\.dismiss) private var dismiss
     @State var recipe: Recipe
     @State private var serves = ""
+    @State private var mode = EditMode.inactive
 
     init(recipe: Recipe) { _recipe = State(initialValue: recipe); _serves = State(initialValue: recipe.serves ?? "") }
 
@@ -39,10 +40,10 @@ struct EditView: View {
                 .listRowBackground(Look.raised)
             }
             .scrollContentBackground(.hidden).background(Look.night.ignoresSafeArea())
-            .navigationTitle("Edit").navigationBarTitleDisplayMode(.inline)
+            .environment(\.editMode, $mode).navigationTitle("").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                ToolbarItem(placement: .topBarTrailing) { Button(mode.isEditing ? "Done" : "Reorder") { withAnimation { mode = mode.isEditing ? .inactive : .active } } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
         }

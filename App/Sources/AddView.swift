@@ -178,7 +178,7 @@ struct ReadingView: View {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Look.line
-                            Look.amber.frame(width: g.size.width * (n < place ? 1 : n == place ? progress.part : 0))
+                            Look.amber.frame(width: g.size.width * (n < place ? 1 : n == place && progress.stage != .fetching ? progress.part : 0))
                         }
                     }
                     .frame(height: 5).clipShape(.capsule)
@@ -187,7 +187,7 @@ struct ReadingView: View {
             .accessibilityHidden(true)
             Text(words.0).font(.largeTitle.weight(.semibold)).foregroundStyle(Look.text)
             Text(words.1).font(.title3).foregroundStyle(Look.soft)
-            if progress.stage == .fetching { ProgressView().tint(Look.amber) }
+            if progress.stage == .fetching { ProgressView(value: min(1, max(0, progress.part))).tint(Look.amber) }
         }
         .padding(24).frame(maxWidth: .infinity, alignment: .leading)
         .animation(.easeOut(duration: 0.3), value: progress)

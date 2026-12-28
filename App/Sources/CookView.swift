@@ -52,7 +52,7 @@ struct CookView: View {
                         Button { if !out.insert(i.id).inserted { out.remove(i.id) } } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 14) {
                                 Image(systemName: out.contains(i.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(out.contains(i.id) ? Look.amber : Look.soft)
-                                Text(i.line).foregroundStyle(out.contains(i.id) ? Look.soft : Look.text).multilineTextAlignment(.leading)
+                                Text(capital(i.line)).foregroundStyle(out.contains(i.id) ? Look.soft : Look.text).multilineTextAlignment(.leading)
                             }
                             .font(.title3).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(.rect)
                         }
@@ -72,7 +72,7 @@ struct CookView: View {
                 if !s.needs.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("You need").font(.headline).foregroundStyle(Look.soft)
-                        ForEach(s.needs, id: \.self) { Text($0).font(.title3).foregroundStyle(Look.text) }
+                        ForEach(s.needs, id: \.self) { Text(capital($0)).font(.title3).foregroundStyle(Look.text) }
                     }
                 }
                 ForEach(s.timers) { t in TimerBar(timer: t, label: s.text, step: n, recipe: recipe.id) }
