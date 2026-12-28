@@ -10,8 +10,9 @@ env:
   EXPO_NO_TELEMETRY: 1
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 50
+    # The Intel Macs have much shorter queues than the Apple-chip ones.
+    runs-on: macos-26-intel
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
