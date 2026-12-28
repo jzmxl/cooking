@@ -7,7 +7,7 @@ import Vision
 enum VideoReader {
     enum Stage: Equatable { case fetching, listening, looking, writing }
     struct Progress: Equatable { var stage: Stage; var part: Double }
-    struct Result { var notes: VideoNotes; var picture: CGImage?; var heardNothing: String? }
+    struct Result { var notes: VideoNotes; var picture: CGImage?; var heardNothing: String?; var sawNothing: String? }
     typealias Report = @Sendable (Progress) -> Void
 
     static func read(_ url: URL, caption: String, report: @escaping Report) async throws -> Result {
@@ -22,17 +22,17 @@ enum VideoReader {
             let wav = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
             defer { try? FileManager.default.removeItem(at: wav) }
             do {
-                try saveSound(asset, track, to: wav)
+                try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in eyes.async { c.resume(with: Swift.Result { try saveSound(asset, track, to: wav) }) } }
                 speech = try await listen(wav, length: length, report: report)
             } catch is CancellationError { throw CancellationError() } catch { why = error.localizedDescription }
         }
         try Task.checkCancellation()
 
-        var frames: [ScreenFrame] = [], picture: CGImage?
-        if try await asset.loadTracks(withMediaType: .video).first != nil { (frames, picture) = try await look(asset, length: length, report: report) }
+        var frames: [ScreenFrame] = [], picture: CGImage?, blind: String?
+        if try await asset.loadTracks(withMediaType: .video).first != nil { (frames, picture, blind) = try await look(asset, length: length, report: report) }
         try Task.checkCancellation()
         report(Progress(stage: .writing, part: 1))
-        return Result(notes: VideoNotes(speech: speech, screen: frames, caption: caption), picture: picture, heardNothing: why)
+        return Result(notes: VideoNotes(speech: speech, screen: frames, caption: caption), picture: picture, heardNothing: why, sawNothing: blind)
     }
 
     enum Trouble: LocalizedError {
@@ -148,10 +148,14 @@ enum VideoReader {
     }
 
     /// Stops waiting after a while, so the app can carry on with the text it can see.
-    private static func giving<T>(_ seconds: Double, _ work: @escaping () async throws -> T) async throws -> T {
+    /// Counts seconds the app was actually running, so switching apps part way isn't mistaken for a stall. With `beat`, the count restarts whenever that number moves.
+    private static func giving<T>(_ seconds: Double, beat: @escaping () -> Int = { 0 }, _ work: @escaping () async throws -> T) async throws -> T {
         let once = Once<T>()
         let task = Task { do { once.finish(.success(try await work())) } catch { once.finish(.failure(error)) } }
-        let alarm = Task { try await Task.sleep(for: .seconds(seconds)); once.finish(.failure(Trouble.stuck)); task.cancel() }
+        let alarm = Task {
+            var idle = 0.0, last = beat()
+            while idle < seconds { try await Task.sleep(for: .seconds(1)); let now = beat(); idle = now == last ? idle + 1 : 0; last = now }
+            once.finish(.failure(Trouble.stuck)); task.cancel() }
         defer { alarm.cancel() }
         return try await withTaskCancellationHandler { try await withCheckedThrowingContinuation { once.wait($0) } }
             onCancel: { task.cancel(); once.finish(.failure(CancellationError())) }
@@ -202,7 +206,7 @@ enum VideoReader {
 
     // MARK: Looking
 
-    private static func look(_ asset: AVAsset, length: Double, report: @escaping Report) async throws -> ([ScreenFrame], CGImage?) {
+    private static func look(_ asset: AVAsset, length: Double, report: @escaping Report) async throws -> ([ScreenFrame], CGImage?, String?) {
         let gap = max(0.5, length / 500)
         let times = stride(from: 0.0, to: length, by: gap).map { CMTime(seconds: $0, preferredTimescale: 600) }
         let maker = AVAssetImageGenerator(asset: asset)
@@ -212,22 +216,48 @@ enum VideoReader {
         maker.requestedTimeToleranceAfter = CMTime(seconds: gap / 2, preferredTimescale: 600)
 
         report(Progress(stage: .looking, part: 0))
-        var frames: [ScreenFrame] = [], picture: CGImage?, done = 0
-        try await withThrowingTaskGroup(of: ScreenFrame.self) { group in
-            var waiting = 0
-            for await shot in maker.images(for: times) {
-                try Task.checkCancellation()
-                guard case .success(let asked, let image, _) = shot else { done += 1; continue }
-                let at = asked.seconds
-                // The finished dish is usually near the start.
-                if picture == nil || at <= min(1.5, length / 3) { picture = image }
-                if waiting >= 3, let f = try await group.next() { frames.append(f); waiting -= 1; done += 1; report(Progress(stage: .looking, part: Double(done) / Double(times.count))) }
-                group.addTask { try autoreleasepool { ScreenFrame(time: at, lines: try words(in: image)) } }
-                waiting += 1
+        let seen = Seen()
+        do {
+            try await giving(45, beat: { seen.count }) {
+                try await withThrowingTaskGroup(of: Void.self) { group in
+                    var waiting = 0
+                    for await shot in maker.images(for: times) {
+                        try Task.checkCancellation()
+                        guard case .success(let asked, let image, _) = shot else { seen.skip(); continue }
+                        let at = asked.seconds
+                        // The finished dish is usually near the start.
+                        seen.keep(image, if: at <= min(1.5, length / 3))
+                        if waiting >= 2 { try await group.next(); waiting -= 1 }
+                        group.addTask {
+                            seen.add(ScreenFrame(time: at, lines: try await readWords(image)))
+                            report(Progress(stage: .looking, part: min(1, Double(seen.count) / Double(times.count))))
+                        }
+                        waiting += 1
+                    }
+                    try await group.waitForAll()
+                }
             }
-            for try await f in group { frames.append(f); done += 1; report(Progress(stage: .looking, part: Double(done) / Double(times.count))) }
-        }
-        return (frames.sorted { $0.time < $1.time }, picture)
+        } catch is CancellationError { throw CancellationError() } catch { return (seen.sorted, seen.picture, error is Trouble ? "The text reader stopped answering." : error.localizedDescription) }
+        return (seen.sorted, seen.picture, nil)
+    }
+
+    /// What has been read so far, so a stall part way keeps the rest.
+    private final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var frames: [ScreenFrame] = [], shot: CGImage?, done = 0
+        private func locked<R>(_ f: () -> R) -> R { lock.lock(); defer { lock.unlock() }; return f() }
+        func add(_ f: ScreenFrame) { locked { frames.append(f); done += 1 } }
+        func skip() { locked { done += 1 } }
+        func keep(_ i: CGImage, if early: Bool) { locked { if shot == nil || early { shot = i } } }
+        var count: Int { locked { done } }
+        var picture: CGImage? { locked { shot } }
+        var sorted: [ScreenFrame] { locked { frames.sorted { $0.time < $1.time } } }
+    }
+
+    /// Reading text blocks its thread, so it gets threads of its own. On Swift's shared ones it can hold up everything, itself included.
+    private static let eyes = DispatchQueue(label: "uk.co.jzmxl.cookalong.eyes", qos: .userInitiated, attributes: .concurrent)
+    private static func readWords(_ image: CGImage) async throws -> [ScreenLine] {
+        try await withCheckedThrowingContinuation { c in eyes.async { c.resume(with: Swift.Result { try autoreleasepool { try words(in: image) } }) } }
     }
 
     private static func words(in image: CGImage) throws -> [ScreenLine] {

@@ -9,6 +9,7 @@ print("NEWEST READER:", SpeechTranscriber.isAvailable, await SpeechTranscriber.s
 setvbuf(stdout, nil, _IONBF, 0)
 let result = try await VideoReader.read(URL(fileURLWithPath: args[1]), caption: args.count > 2 ? args[2] : "") { _ in }
 print("SPEECH PROBLEM:", result.heardNothing ?? "none")
+print("TEXT PROBLEM:", result.sawNothing ?? "none", "| frames", result.notes.screen.count)
 print("HEARD:", result.notes.speech.map(\.text).joined(separator: " "))
 print("SEEN:", Set(result.notes.screen.flatMap { $0.lines.map(\.text) }).sorted().joined(separator: " | "))
 let recipe = RecipeEngine.read(result.notes)

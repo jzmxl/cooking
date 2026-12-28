@@ -137,9 +137,10 @@ struct AddView: View {
                 var recipe = await Task.detached { RecipeEngine.read(notes) }.value
                 try Task.checkCancellation()
                 if let why = result.heardNothing { recipe.notes.insert("The talking couldn't be read, so this comes from the text only. \(why)", at: 0) }
+                if let why = result.sawNothing { recipe.notes.insert("Some of the text on screen couldn't be read, so amounts may be missing. \(why)", at: 0) }
                 let saved = Saved(recipe: recipe, heard: notes.speech.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " "), seen: Self.seen(notes), caption: text)
                 progress = nil
-                if recipe.isEmpty { nothing = saved; trouble = result.heardNothing } else { store.add(saved, picture: result.picture); finished(saved.id) }
+                if recipe.isEmpty { nothing = saved; trouble = result.heardNothing ?? result.sawNothing } else { store.add(saved, picture: result.picture); finished(saved.id) }
             } catch is CancellationError { progress = nil } catch { progress = nil; trouble = error.localizedDescription }
         }
     }
